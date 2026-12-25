@@ -1,0 +1,2735 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>RAPTOR // SKYLINE — 3D F-22 Şehir Uçuş Oyunu</title>
+<meta name="description" content="Düşük cihazlarda bile akıcı çalışan, canlı bir metropolde geçen 3D F-22 Raptor web uçuş oyunu." />
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230c1420'/%3E%3Cpath d='M16 4l4 10 9 7-9 1-2 6-2-4-2 4-2-6-9-1 9-7z' fill='%23ffbf5c'/%3E%3C/svg%3E" />
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  :root {
+    --hud-accent: #ffbf5c;
+    --hud-cyan: #5ce6ff;
+    --hud-danger: #ff564e;
+    --hud-ok: #6cf09b;
+    --hud-bg: rgba(8, 13, 22, 0.58);
+    --hud-border: rgba(255, 255, 255, 0.16);
+    --hud-text: #f3f6fb;
+    --hud-dim: rgba(226, 234, 246, 0.68);
+  }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #0c1420;
+    color: var(--hud-text);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    user-select: none; -webkit-user-select: none;
+    touch-action: none;
+  }
+  #glCanvas, #hudCanvas {
+    position: fixed; inset: 0; width: 100%; height: 100%; display: block;
+  }
+  #hudCanvas { pointer-events: none; }
+
+  .mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Overlay HUD corners */
+  .hud-layer {
+    position: fixed; inset: 0; pointer-events: none;
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: clamp(10px, 2vw, 18px);
+    transition: opacity 0.25s ease;
+  }
+  .hud-layer.hidden { opacity: 0; }
+  .hud-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .hud-row.bottom { align-items: flex-end; }
+
+  .panel {
+    background: var(--hud-bg);
+    border: 1px solid var(--hud-border);
+    border-radius: 6px;
+    padding: 8px 12px;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+
+  .score-block { display: flex; flex-direction: column; gap: 2px; min-width: 138px; }
+  .score-label { font-size: 10px; letter-spacing: 0.14em; color: var(--hud-dim); text-transform: uppercase; }
+  .score-value { font-size: clamp(20px, 3vw, 26px); font-weight: 700; line-height: 1.05; color: #fff; }
+  .score-meta { display: flex; gap: 10px; font-size: 11px; color: var(--hud-dim); margin-top: 3px; flex-wrap: wrap; }
+  .combo-badge { color: var(--hud-accent); font-weight: 700; }
+
+  .top-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; pointer-events: auto; }
+  .chip-btn {
+    background: var(--hud-bg);
+    border: 1px solid var(--hud-border);
+    color: var(--hud-text);
+    border-radius: 5px;
+    padding: 6px 9px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    transition: background 0.15s, border-color 0.15s, transform 0.1s;
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .chip-btn:hover { background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.35); }
+  .chip-btn:active { transform: scale(0.96); }
+  .chip-btn.active { border-color: var(--hud-accent); color: var(--hud-accent); }
+
+  .radar-wrap {
+    display: flex; flex-direction: column; gap: 5px; align-items: flex-start;
+  }
+  #radarCanvas {
+    width: clamp(104px, 16vw, 136px);
+    height: clamp(104px, 16vw, 136px);
+    border-radius: 50%;
+    border: 1px solid rgba(92, 230, 255, 0.35);
+    background: rgba(6, 13, 22, 0.68);
+    backdrop-filter: blur(5px);
+  }
+
+  .telemetry-panel {
+    display: flex; flex-direction: column; gap: 6px; min-width: clamp(150px, 22vw, 198px);
+  }
+  .telem-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .telem-item { display: flex; flex-direction: column; }
+  .telem-k { font-size: 10px; letter-spacing: 0.12em; color: var(--hud-dim); text-transform: uppercase; }
+  .telem-v { font-size: 16px; font-weight: 700; color: #fff; line-height: 1.15; }
+  .telem-v.mach { color: var(--hud-cyan); }
+  .bar-row { display: flex; flex-direction: column; gap: 3px; }
+  .bar-head { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: 0.1em; color: var(--hud-dim); text-transform: uppercase; }
+  .bar-track { height: 5px; width: 100%; background: rgba(255,255,255,0.12); border-radius: 3px; overflow: hidden; }
+  .bar-fill { height: 100%; width: 100%; border-radius: 3px; transition: width 0.08s linear; }
+  .bar-boost { background: linear-gradient(90deg, #ff8f3c, #ffe08a); }
+  .hull-bars { display: flex; gap: 4px; }
+  .hull-seg { height: 5px; flex: 1; border-radius: 2px; background: var(--hud-ok); transition: background 0.2s, opacity 0.2s; }
+  .hull-seg.low { background: var(--hud-accent); }
+  .hull-seg.crit { background: var(--hud-danger); }
+  .hull-seg.off { background: rgba(255,255,255,0.14); }
+
+  /* Popups */
+  #popupHost {
+    position: fixed; left: 50%; top: 24%; transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    pointer-events: none; z-index: 12;
+  }
+  .popup {
+    font-size: clamp(14px, 2.2vw, 19px);
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    text-shadow: 0 2px 12px rgba(0,0,0,0.65);
+    animation: popUp 1.05s cubic-bezier(.16,.88,.24,1) forwards;
+    white-space: nowrap;
+  }
+  @keyframes popUp {
+    0% { opacity: 0; transform: translateY(10px) scale(0.92); }
+    16% { opacity: 1; transform: translateY(0) scale(1.04); }
+    80% { opacity: 1; transform: translateY(-16px) scale(1); }
+    100% { opacity: 0; transform: translateY(-28px) scale(0.98); }
+  }
+
+  /* Warning flash */
+  #damageFlash {
+    position: fixed; inset: 0; pointer-events: none; z-index: 8;
+    background: radial-gradient(circle, transparent 42%, rgba(255, 68, 52, 0.55) 100%);
+    opacity: 0; transition: opacity 0.18s ease-out;
+  }
+  #boostVignette {
+    position: fixed; inset: 0; pointer-events: none; z-index: 7;
+    background: radial-gradient(circle, transparent 52%, rgba(255, 192, 92, 0.24) 100%);
+    opacity: 0; transition: opacity 0.16s ease-out;
+  }
+
+  /* Start / Pause / GameOver Screens */
+  .screen {
+    position: fixed; inset: 0; z-index: 20;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 20px;
+    background: linear-gradient(180deg, rgba(8,14,24,0.38) 0%, rgba(8,14,24,0.62) 100%);
+    transition: opacity 0.28s ease;
+  }
+  .screen.hidden { opacity: 0; pointer-events: none; }
+
+  .hero-box {
+    max-width: 540px; width: 100%;
+    text-align: center;
+    display: flex; flex-direction: column; align-items: center; gap: 16px;
+  }
+  .eyebrow {
+    font-size: 11px; letter-spacing: 0.26em; color: var(--hud-accent);
+    text-transform: uppercase; font-weight: 700;
+    text-shadow: 0 1px 10px rgba(0,0,0,0.6);
+  }
+  .title {
+    font-size: clamp(32px, 6.2vw, 56px);
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    line-height: 0.98;
+    color: #fff;
+    text-shadow: 0 4px 26px rgba(0,0,0,0.55);
+  }
+  .subtitle {
+    font-size: clamp(13px, 1.8vw, 15px);
+    color: rgba(235, 241, 250, 0.88);
+    line-height: 1.45;
+    max-width: 440px;
+    text-shadow: 0 2px 12px rgba(0,0,0,0.6);
+  }
+
+  .mode-strip {
+    display: inline-flex; gap: 4px;
+    background: rgba(8, 13, 22, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 8px;
+    padding: 4px;
+    backdrop-filter: blur(8px);
+  }
+  .mode-btn {
+    background: transparent; border: none; color: var(--hud-dim);
+    font-size: 12px; font-weight: 600; padding: 8px 13px; border-radius: 5px;
+    cursor: pointer; transition: all 0.15s;
+  }
+  .mode-btn:hover { color: #fff; }
+  .mode-btn.active {
+    background: var(--hud-accent); color: #101620; font-weight: 700;
+  }
+
+  .primary-btn {
+    background: #ffffff; color: #0e1622;
+    border: none; border-radius: 7px;
+    padding: 13px 34px;
+    font-size: 14px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase;
+    cursor: pointer;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+    transition: transform 0.12s, background 0.15s;
+  }
+  .primary-btn:hover { background: var(--hud-accent); transform: translateY(-1px); }
+  .primary-btn:active { transform: scale(0.97); }
+
+  .settings-row {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+  }
+
+  .controls-strip {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 14px;
+    font-size: 11px; color: rgba(235, 241, 250, 0.8);
+    margin-top: 6px;
+    text-shadow: 0 1px 8px rgba(0,0,0,0.7);
+  }
+  .kbd {
+    display: inline-block; padding: 2px 6px; margin-right: 4px;
+    border-radius: 3px; background: rgba(255,255,255,0.14);
+    border: 1px solid rgba(255,255,255,0.26);
+    font-family: ui-monospace, monospace; font-size: 10px; font-weight: 700; color: #fff;
+  }
+
+  .stats-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%;
+    background: rgba(8, 13, 22, 0.68);
+    border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 8px; padding: 12px;
+    backdrop-filter: blur(8px);
+  }
+  .stat-cell { display: flex; flex-direction: column; gap: 2px; }
+  .stat-k { font-size: 10px; letter-spacing: 0.12em; color: var(--hud-dim); text-transform: uppercase; }
+  .stat-v { font-size: 20px; font-weight: 800; color: #fff; }
+
+  /* Mobile touch controls */
+  .touch-layer {
+    position: fixed; inset: 0; pointer-events: none; z-index: 15; display: none;
+  }
+  .touch-layer.show { display: block; }
+  .stick-zone {
+    position: fixed; left: 16px; bottom: 18px; width: 126px; height: 126px;
+    border-radius: 50%; border: 1px solid rgba(255,255,255,0.28);
+    background: rgba(8, 13, 22, 0.35);
+    pointer-events: auto; touch-action: none;
+  }
+  .stick-knob {
+    position: absolute; left: 50%; top: 50%; width: 48px; height: 48px;
+    margin: -24px 0 0 -24px; border-radius: 50%;
+    background: rgba(255, 191, 92, 0.72); border: 2px solid rgba(255,255,255,0.7);
+    pointer-events: none;
+  }
+  .touch-actions {
+    position: fixed; right: 16px; bottom: 18px;
+    display: flex; flex-direction: column; gap: 10px; align-items: flex-end;
+    pointer-events: auto;
+  }
+  .touch-row { display: flex; gap: 10px; }
+  .t-btn {
+    width: 60px; height: 60px; border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.32);
+    background: rgba(8, 13, 22, 0.56);
+    color: #fff; font-size: 10px; font-weight: 800; letter-spacing: 0.06em;
+    display: flex; align-items: center; justify-content: center;
+    touch-action: none;
+  }
+  .t-btn.boost { border-color: var(--hud-accent); color: var(--hud-accent); }
+  .t-btn.fire { border-color: var(--hud-cyan); color: var(--hud-cyan); }
+  .t-btn.pressed { background: rgba(255, 191, 92, 0.35); }
+
+  /* Error screen */
+  #webglError {
+    position: fixed; inset: 0; z-index: 50; background: #0c1420;
+    display: none; align-items: center; justify-content: center; padding: 24px; text-align: center;
+  }
+  #webglError.show { display: flex; }
+
+  @media (max-width: 640px) {
+    .score-block { min-width: 112px; padding: 6px 9px; }
+    .telemetry-panel { min-width: 132px; padding: 6px 9px; }
+    .telem-v { font-size: 13px; }
+    .hide-sm { display: none; }
+    #radarCanvas { width: 88px; height: 88px; }
+    .chip-btn { padding: 5px 7px; font-size: 10px; }
+  }
+</style>
+</head>
+<body>
+  <canvas id="glCanvas"></canvas>
+  <canvas id="hudCanvas"></canvas>
+  <div id="boostVignette"></div>
+  <div id="damageFlash"></div>
+  <div id="popupHost"></div>
+
+  <!-- In-Game HUD -->
+  <div id="hudLayer" class="hud-layer hidden">
+    <div class="hud-row">
+      <div class="panel score-block">
+        <div class="score-label">Skor <span id="timerLabel" class="mono" style="margin-left:6px;color:var(--hud-accent);"></span></div>
+        <div id="scoreVal" class="score-value mono">0</div>
+        <div class="score-meta mono">
+          <span>HALKA <b id="ringsVal" style="color:#fff">0</b></span>
+          <span class="hide-sm">DRON <b id="dronesVal" style="color:#fff">0</b></span>
+          <span id="comboVal" class="combo-badge">x1</span>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button id="btnCam" class="chip-btn" title="Kamera değiştir (V)">KAM: <span id="camLabel">TAKİP</span></button>
+        <button id="btnTime" class="chip-btn" title="Günün saati">SAAT: <span id="timeLabel">BATIM</span></button>
+        <button id="btnQual" class="chip-btn" title="Grafik kalitesi">KAL: <span id="qualLabel">ORTA</span></button>
+        <button id="btnMute" class="chip-btn" title="Ses aç/kapat (M)">SES</button>
+        <button id="btnPause" class="chip-btn" title="Duraklat (Esc)">DURAKLAT</button>
+      </div>
+    </div>
+
+    <div class="hud-row bottom">
+      <div class="radar-wrap">
+        <canvas id="radarCanvas" width="160" height="160"></canvas>
+        <div class="mono" style="font-size:10px;color:var(--hud-text);background:var(--hud-bg);border:1px solid var(--hud-border);border-radius:4px;padding:2px 7px;backdrop-filter:blur(5px);">
+          <span id="fpsVal">-- FPS</span> · <span id="headingVal">HDG 000</span>
+        </div>
+      </div>
+
+      <div class="panel telemetry-panel">
+        <div class="telem-grid">
+          <div class="telem-item">
+            <span class="telem-k">Hız</span>
+            <span id="speedVal" class="telem-v mono">420 KT</span>
+          </div>
+          <div class="telem-item">
+            <span class="telem-k">İrtifa</span>
+            <span id="altVal" class="telem-v mono">120 M</span>
+          </div>
+        </div>
+        <div class="telem-grid" style="gap:4px;">
+          <span id="machVal" class="mono" style="font-size:10px;color:var(--hud-cyan);">MACH 0.64</span>
+          <span id="modeBadge" class="mono" style="font-size:10px;color:var(--hud-dim);text-align:right;">SERBEST</span>
+        </div>
+        <div class="bar-row">
+          <div class="bar-head"><span>Turbo</span><span id="boostPct" class="mono">100%</span></div>
+          <div class="bar-track"><div id="boostBar" class="bar-fill bar-boost"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-head"><span>Gövde</span><span id="hullTxt" class="mono">3/3</span></div>
+          <div class="hull-bars">
+            <div id="hull1" class="hull-seg"></div>
+            <div id="hull2" class="hull-seg"></div>
+            <div id="hull3" class="hull-seg"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile Touch Controls -->
+  <div id="touchLayer" class="touch-layer">
+    <div id="stickZone" class="stick-zone"><div id="stickKnob" class="stick-knob"></div></div>
+    <div class="touch-actions">
+      <div class="touch-row">
+        <button id="tFire" class="t-btn fire">ATEŞ</button>
+        <button id="tBoost" class="t-btn boost">TURBO</button>
+      </div>
+      <div class="touch-row">
+        <button id="tBrake" class="t-btn">FREN</button>
+        <button id="tCam" class="t-btn">KAM</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Start Screen -->
+  <div id="startScreen" class="screen">
+    <div class="hero-box">
+      <div class="eyebrow">F-22A Hava Üstünlük Simülatörü</div>
+      <h1 class="title">RAPTOR // SKYLINE</h1>
+      <p class="subtitle">Gökdelen kanyonları, nehir köprüleri ve akan şehir trafiği arasında yüksek hızlı 3D F-22 uçuşu. Sıfır indirme, düşük cihaz dostu.</p>
+
+      <div class="mode-strip" role="tablist">
+        <button class="mode-btn active" data-mode="free">Serbest Uçuş</button>
+        <button class="mode-btn" data-mode="race">Halka Yarışı</button>
+        <button class="mode-btn" data-mode="hunt">Hedef Avı</button>
+      </div>
+
+      <button id="btnStart" class="primary-btn">Uçuşa Başla</button>
+
+      <div class="settings-row">
+        <button id="startTimeBtn" class="chip-btn">Saat: <span id="startTimeLabel">Gün Batımı</span></button>
+        <button id="startQualBtn" class="chip-btn">Kalite: <span id="startQualLabel">Orta</span></button>
+        <button id="startInvertBtn" class="chip-btn">Dikey Eksen: <span id="startInvertLabel">Normal</span></button>
+      </div>
+
+      <div class="controls-strip">
+        <span><span class="kbd">W/S</span><span class="kbd">↑/↓</span>Yüksel / Dal</span>
+        <span><span class="kbd">A/D</span><span class="kbd">←/→</span>Yat / Dön</span>
+        <span><span class="kbd">Q/E</span>Dümen</span>
+        <span><span class="kbd">Shift</span>Turbo</span>
+        <span><span class="kbd">C</span>Fren</span>
+        <span><span class="kbd">Space</span>Top</span>
+        <span><span class="kbd">V</span>Kamera</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pause Screen -->
+  <div id="pauseScreen" class="screen hidden">
+    <div class="hero-box" style="max-width:420px;">
+      <div class="eyebrow">Uçuş Duraklatıldı</div>
+      <h2 class="title" style="font-size:34px;">MOLA</h2>
+      <div class="settings-row">
+        <button id="pauseInvertBtn" class="chip-btn">Dikey Eksen: <span id="pauseInvertLabel">Normal</span></button>
+        <button id="pauseQualBtn" class="chip-btn">Kalite: <span id="pauseQualLabel">Orta</span></button>
+        <button id="pauseTimeBtn" class="chip-btn">Saat: <span id="pauseTimeLabel">Gün Batımı</span></button>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">
+        <button id="btnResume" class="primary-btn">Devam Et</button>
+        <button id="btnRestartPause" class="chip-btn" style="padding:12px 18px;font-size:12px;">Yeniden Başla</button>
+        <button id="btnMenuPause" class="chip-btn" style="padding:12px 18px;font-size:12px;">Ana Menü</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Over Screen -->
+  <div id="overScreen" class="screen hidden">
+    <div class="hero-box" style="max-width:460px;">
+      <div id="overEyebrow" class="eyebrow" style="color:var(--hud-danger);">Uçuş Sona Erdi</div>
+      <h2 id="overTitle" class="title" style="font-size:34px;">GÖVDE HASARI</h2>
+      <div class="stats-grid mono">
+        <div class="stat-cell"><span class="stat-k">Skor</span><span id="overScore" class="stat-v">0</span></div>
+        <div class="stat-cell"><span class="stat-k">Rekor</span><span id="overBest" class="stat-v" style="color:var(--hud-accent);">0</span></div>
+        <div class="stat-cell"><span class="stat-k">Halka / Dron</span><span id="overCounts" class="stat-v">0/0</span></div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">
+        <button id="btnRetry" class="primary-btn">Tekrar Uç</button>
+        <button id="btnOverMenu" class="chip-btn" style="padding:12px 18px;font-size:12px;">Ana Menü</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="webglError">
+    <div style="max-width:420px;line-height:1.5;">
+      <h2 style="margin-bottom:10px;">WebGL Başlatılamadı</h2>
+      <p style="color:#a9b6cb;font-size:13px;margin-bottom:10px;">iPhone/Safari bu oyunu destekler; bu uyarı genelde şu sebeplerden çıkar:</p>
+      <ul style="text-align:left;color:#cbd5e1;font-size:12px;padding-left:18px;display:flex;flex-direction:column;gap:6px;">
+        <li>Dosyayı bir uygulamanın iç önizlemesi yerine doğrudan <b>Safari</b>'de açın.</li>
+        <li><b>Ayarlar → Gizlilik ve Güvenlik → Kilitlenme Modu</b> açıksa WebGL kapatılır.</li>
+        <li>Arka plandaki fazla sekmeleri kapatıp Safari'yi yeniden başlatın.</li>
+      </ul>
+    </div>
+  </div>
+
+<script>
+(() => {
+"use strict";
+
+/* ============================================================================
+   1. TINY FAST MATH LIBRARY (Vec3, Quat, Mat4 - zero GC where it matters)
+   ========================================================================== */
+const v3Sub = (a, b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]];
+const v3Cross = (a, b) => [
+  a[1]*b[2]-a[2]*b[1],
+  a[2]*b[0]-a[0]*b[2],
+  a[0]*b[1]-a[1]*b[0]
+];
+const v3Dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+const v3Norm = (a) => {
+  const l = Math.hypot(a[0], a[1], a[2]) || 1;
+  return [a[0]/l, a[1]/l, a[2]/l];
+};
+const clamp = (v, lo, hi) => v < lo ? lo : (v > hi ? hi : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+
+function qMul(a, b, out) {
+  const ax=a[0], ay=a[1], az=a[2], aw=a[3];
+  const bx=b[0], by=b[1], bz=b[2], bw=b[3];
+  out[0] = aw*bx + ax*bw + ay*bz - az*by;
+  out[1] = aw*by - ax*bz + ay*bw + az*bx;
+  out[2] = aw*bz + ax*by - ay*bx + az*bw;
+  out[3] = aw*bw - ax*bx - ay*by - az*bz;
+  return out;
+}
+function qNorm(q) {
+  const l = Math.hypot(q[0], q[1], q[2], q[3]) || 1;
+  q[0]/=l; q[1]/=l; q[2]/=l; q[3]/=l;
+  return q;
+}
+function qAxisAngle(x, y, z, rad, out) {
+  const s = Math.sin(rad * 0.5);
+  out[0] = x*s; out[1] = y*s; out[2] = z*s; out[3] = Math.cos(rad * 0.5);
+  return out;
+}
+function qRotVec(q, vx, vy, vz, out) {
+  const qx=q[0], qy=q[1], qz=q[2], qw=q[3];
+  const tx = 2 * (qy*vz - qz*vy);
+  const ty = 2 * (qz*vx - qx*vz);
+  const tz = 2 * (qx*vy - qy*vx);
+  out[0] = vx + qw*tx + (qy*tz - qz*ty);
+  out[1] = vy + qw*ty + (qz*tx - qx*tz);
+  out[2] = vz + qw*tz + (qx*ty - qy*tx);
+  return out;
+}
+function m4Perspective(out, fov, aspect, near, far) {
+  const f = 1.0 / Math.tan(fov * 0.5);
+  const nf = 1.0 / (near - far);
+  out.fill(0);
+  out[0] = f / aspect;
+  out[5] = f;
+  out[10] = (far + near) * nf;
+  out[11] = -1;
+  out[14] = (2 * far * near) * nf;
+  return out;
+}
+function m4LookAt(out, ex, ey, ez, cx, cy, cz, ux, uy, uz) {
+  let zx = ex - cx, zy = ey - cy, zz = ez - cz;
+  let l = Math.hypot(zx, zy, zz) || 1; zx/=l; zy/=l; zz/=l;
+  let xx = uy*zz - uz*zy, xy = uz*zx - ux*zz, xz = ux*zy - uy*zx;
+  l = Math.hypot(xx, xy, xz);
+  if (l < 1e-5) { xx=1; xy=0; xz=0; } else { xx/=l; xy/=l; xz/=l; }
+  const yx = zy*xz - zz*xy, yy = zz*xx - zx*xz, yz = zx*xy - zy*xx;
+  out[0]=xx; out[1]=yx; out[2]=zx; out[3]=0;
+  out[4]=xy; out[5]=yy; out[6]=zy; out[7]=0;
+  out[8]=xz; out[9]=yz; out[10]=zz; out[11]=0;
+  out[12]=-(xx*ex+xy*ey+xz*ez);
+  out[13]=-(yx*ex+yy*ey+yz*ez);
+  out[14]=-(zx*ex+zy*ey+zz*ez);
+  out[15]=1;
+  return out;
+}
+function m4FromPosQuatScale(out, px, py, pz, q, sx=1, sy=1, sz=1) {
+  const x=q[0], y=q[1], z=q[2], w=q[3];
+  const x2=x+x, y2=y+y, z2=z+z;
+  const xx=x*x2, xy=x*y2, xz=x*z2;
+  const yy=y*y2, yz=y*z2, zz=z*z2;
+  const wx=w*x2, wy=w*y2, wz=w*z2;
+  out[0]=(1-(yy+zz))*sx; out[1]=(xy+wz)*sx; out[2]=(xz-wy)*sx; out[3]=0;
+  out[4]=(xy-wz)*sy; out[5]=(1-(xx+zz))*sy; out[6]=(yz+wx)*sy; out[7]=0;
+  out[8]=(xz+wy)*sz; out[9]=(yz-wx)*sz; out[10]=(1-(xx+yy))*sz; out[11]=0;
+  out[12]=px; out[13]=py; out[14]=pz; out[15]=1;
+  return out;
+}
+function m4Mul(out, a, b) {
+  const a00=a[0],a01=a[1],a02=a[2],a03=a[3],
+        a10=a[4],a11=a[5],a12=a[6],a13=a[7],
+        a20=a[8],a21=a[9],a22=a[10],a23=a[11],
+        a30=a[12],a31=a[13],a32=a[14],a33=a[15];
+  for (let i=0; i<4; i++) {
+    const b0=b[i*4], b1=b[i*4+1], b2=b[i*4+2], b3=b[i*4+3];
+    out[i*4]   = b0*a00 + b1*a10 + b2*a20 + b3*a30;
+    out[i*4+1] = b0*a01 + b1*a11 + b2*a21 + b3*a31;
+    out[i*4+2] = b0*a02 + b1*a12 + b2*a22 + b3*a32;
+    out[i*4+3] = b0*a03 + b1*a13 + b2*a23 + b3*a33;
+  }
+  return out;
+}
+
+/* ============================================================================
+   2. WEBGL SETUP & SHADERS
+   ========================================================================== */
+const glCanvas = document.getElementById("glCanvas");
+const hudCanvas = document.getElementById("hudCanvas");
+const hudCtx = hudCanvas.getContext("2d");
+const radarCanvas = document.getElementById("radarCanvas");
+const radarCtx = radarCanvas.getContext("2d");
+
+let gl = null;
+const glTries = [
+  () => glCanvas.getContext("webgl2", { antialias: true, alpha: false }),
+  () => glCanvas.getContext("webgl", { antialias: true, alpha: false, preserveDrawingBuffer: false }),
+  () => glCanvas.getContext("webgl", { antialias: false, alpha: false }),
+  () => glCanvas.getContext("webgl"),
+  () => glCanvas.getContext("experimental-webgl")
+];
+for (const tryFn of glTries) {
+  try { gl = tryFn(); } catch (e) {}
+  if (gl) break;
+}
+
+if (!gl) {
+  document.getElementById("webglError").classList.add("show");
+  return;
+}
+
+glCanvas.addEventListener("webglcontextlost", (e) => {
+  e.preventDefault();
+  document.getElementById("webglError").classList.add("show");
+}, false);
+
+function compileShader(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+    console.error("Shader error:", gl.getShaderInfoLog(s), "\n", src);
+  }
+  return s;
+}
+function createProg(vsSrc, fsSrc, attribs) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vsSrc));
+  gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fsSrc));
+  attribs.forEach((a, i) => gl.bindAttribLocation(p, i, a));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+    console.error("Link error:", gl.getProgramInfoLog(p));
+  }
+  const uniforms = {};
+  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) {
+    const info = gl.getActiveUniform(p, i);
+    uniforms[info.name] = gl.getUniformLocation(p, info.name);
+  }
+  return { p, u: uniforms };
+}
+
+/* --- Sky Dome Shader (procedural gradient + sun + soft clouds + stars) --- */
+const skyProg = createProg(`
+  attribute vec2 aPos;
+  varying vec2 vNdc;
+  void main() {
+    vNdc = aPos;
+    gl_Position = vec4(aPos, 0.9999, 1.0);
+  }
+`, `
+  #ifdef GL_FRAGMENT_PRECISION_HIGH
+  precision highp float;
+  #else
+  precision mediump float;
+  #endif
+  varying vec2 vNdc;
+  uniform vec3 uCamRight, uCamUp, uCamFwd;
+  uniform float uTanHalfFov, uAspect;
+  uniform vec3 uSunDir, uSkyTop, uSkyMid, uSkyHorizon, uSunColor;
+  uniform float uTime, uNightFactor;
+
+  float hash(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+  }
+  float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f*f*(3.0-2.0*f);
+    return mix(
+      mix(hash(i), hash(i+vec2(1.0,0.0)), f.x),
+      mix(hash(i+vec2(0.0,1.0)), hash(i+vec2(1.0,1.0)), f.x),
+      f.y
+    );
+  }
+  void main() {
+    vec3 rd = normalize(uCamFwd + uCamRight * (vNdc.x * uAspect * uTanHalfFov) + uCamUp * (vNdc.y * uTanHalfFov));
+    float h = clamp(rd.y, 0.0, 1.0);
+    vec3 col = mix(uSkyHorizon, uSkyMid, smoothstep(0.0, 0.24, h));
+    col = mix(col, uSkyTop, smoothstep(0.20, 0.82, h));
+
+    // Sun halo & disc
+    float sunDot = max(dot(rd, uSunDir), 0.0);
+    col += uSunColor * pow(sunDot, 7.0) * (0.42 - 0.16*uNightFactor);
+    col += uSunColor * pow(sunDot, 90.0) * 0.65;
+    col += uSunColor * smoothstep(0.9985, 0.9994, sunDot) * 1.4;
+
+    // Fast wispy high clouds
+    if (rd.y > 0.025) {
+      vec2 cuv = rd.xz / (rd.y + 0.18) * 1.45 + vec2(uTime * 0.008, uTime * 0.004);
+      float c = noise(cuv) * 0.65 + noise(cuv * 2.3 + 4.1) * 0.35;
+      float mask = smoothstep(0.54, 0.82, c) * smoothstep(0.025, 0.19, rd.y);
+      vec3 cCol = mix(uSkyHorizon * 1.06 + uSunColor * 0.22, vec3(1.0, 0.96, 0.92), smoothstep(0.3, 0.9, sunDot));
+      if (uNightFactor > 0.5) cCol = mix(vec3(0.08, 0.12, 0.20), vec3(0.22, 0.26, 0.34), sunDot);
+      col = mix(col, cCol, mask * (0.46 - 0.18*uNightFactor));
+    }
+
+    // Crisp twinkling pinpoint stars at night
+    if (uNightFactor > 0.25 && rd.y > 0.05) {
+      vec2 sg = rd.xz / (rd.y + 0.42) * 110.0;
+      vec2 sp = floor(sg);
+      vec2 sf = fract(sg) - 0.5;
+      float st = hash(sp);
+      if (st > 0.972) {
+        vec2 off = vec2(hash(sp + 3.7), hash(sp + 9.2)) - 0.5;
+        float d = length(sf - off * 0.65);
+        float glow = smoothstep(0.16, 0.02, d);
+        float tw = 0.65 + 0.35 * sin(uTime * 2.4 + st * 900.0);
+        col += vec3(0.86, 0.93, 1.0) * glow * tw * uNightFactor * smoothstep(0.05, 0.28, rd.y);
+      }
+    }
+
+    // Below horizon haze blend
+    if (rd.y < 0.0) {
+      col = mix(uSkyHorizon, uSkyHorizon * 0.58, clamp(-rd.y * 4.5, 0.0, 1.0));
+    }
+    gl_FragColor = vec4(col, 1.0);
+  }
+`, ["aPos"]);
+
+/* --- City Building & Details Shader (procedural crisp lit windows + beacons) --- */
+const cityProg = createProg(`
+  attribute vec3 aPos;
+  attribute vec3 aNorm;
+  attribute vec3 aColor;
+  attribute vec3 aMat;
+  uniform mat4 uVP;
+  varying vec3 vPos, vNorm, vColor, vMat;
+  void main() {
+    vPos = aPos; vNorm = aNorm; vColor = aColor; vMat = aMat;
+    gl_Position = uVP * vec4(aPos, 1.0);
+  }
+`, `
+  #ifdef GL_FRAGMENT_PRECISION_HIGH
+  precision highp float;
+  #else
+  precision mediump float;
+  #endif
+  varying vec3 vPos, vNorm, vColor, vMat;
+  uniform vec3 uCamPos, uSunDir, uSunColor, uAmbient, uFogColor;
+  uniform float uFogStart, uFogEnd, uTime, uNightFactor;
+
+  float hash21(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+  }
+
+  void main() {
+    vec3 N = normalize(vNorm);
+    vec3 V = normalize(uCamPos - vPos);
+    float dist = length(uCamPos - vPos);
+
+    // Special emissive material (rooftop beacons & bridge lights)
+    if (vMat.z > 1.5) {
+      float pulse = 0.55 + 0.45 * sin(uTime * 4.2 + vMat.x * 13.0);
+      vec3 beacon = vColor * (0.8 + pulse * 0.9);
+      float fogF = smoothstep(uFogStart, uFogEnd, dist);
+      gl_FragColor = vec4(mix(beacon, uFogColor, fogF), 1.0);
+      return;
+    }
+
+    vec3 base = vColor;
+    float specAmt = 0.08;
+    float emissive = 0.0;
+    vec3 winEmissiveCol = vec3(1.0, 0.80, 0.48);
+
+    // Procedural architectural windows on building walls
+    if (vMat.x > 0.5 && abs(N.y) < 0.35 && vPos.y > 5.0) {
+      float coordH = abs(N.x) > 0.5 ? vPos.z : vPos.x;
+      float tileW = vMat.x > 1.5 ? 5.2 : 6.4;
+      float tileH = 4.6;
+      vec2 grid = vec2(coordH / tileW, vPos.y / tileH);
+      vec2 cell = floor(grid);
+      vec2 f = fract(grid);
+
+      // Window opening vs concrete/metal mullion
+      float wx = step(0.16, f.x) * step(f.x, 0.84);
+      float wy = step(0.20, f.y) * step(f.y, 0.82);
+      float isWin = wx * wy;
+
+      // Occasional horizontal floor band trim
+      float band = step(f.y, 0.11);
+      base = mix(base, base * 0.78, band * 0.35);
+
+      if (isWin > 0.5) {
+        float rnd = hash21(cell + floor(vMat.z * 37.0));
+        vec3 glassCol = mix(vec3(0.08, 0.14, 0.22), uFogColor * 0.85, 0.38);
+        base = mix(base, glassCol, 0.78);
+        specAmt = 0.65;
+
+        // Warm/cool office lights
+        float litThresh = mix(0.84, 0.42, uNightFactor);
+        if (rnd > litThresh) {
+          emissive = mix(0.28, 0.95, uNightFactor);
+          winEmissiveCol = rnd > 0.88 ? vec3(0.68, 0.86, 1.0) : vec3(1.0, 0.78, 0.44);
+        }
+      }
+    } else if (vMat.x > 0.5 && N.y > 0.8) {
+      // Subtle rooftop tone variation
+      base *= 0.88;
+    }
+
+    // Ground ambient occlusion near street level
+    float ao = mix(0.62, 1.0, smoothstep(0.0, 26.0, vPos.y));
+    float diff = max(dot(N, uSunDir), 0.0);
+    float backFill = max(dot(N, normalize(vec3(-uSunDir.x, 0.4, -uSunDir.z))), 0.0) * 0.28;
+
+    vec3 H = normalize(uSunDir + V);
+    float spec = pow(max(dot(N, H), 0.0), 26.0) * specAmt * (1.0 - 0.5 * uNightFactor);
+
+    vec3 col = base * (uAmbient * ao + uSunColor * (diff * (0.95 - 0.52*uNightFactor) + backFill * 0.45))
+             + uSunColor * spec
+             + winEmissiveCol * emissive;
+
+    // Warm street-level city bounce glow at night/sunset
+    if (vMat.x > 0.5 && vPos.y < 38.0) {
+      float streetGlow = (1.0 - vPos.y / 38.0) * (0.12 + 0.24 * uNightFactor);
+      col += vec3(1.0, 0.64, 0.28) * streetGlow;
+    }
+
+    float fogF = smoothstep(uFogStart, uFogEnd, dist);
+    col = mix(col, uFogColor, fogF);
+    gl_FragColor = vec4(col, 1.0);
+  }
+`, ["aPos", "aNorm", "aColor", "aMat"]);
+
+/* --- Ground, Roads, Parks & Animated Water Shader --- */
+const groundProg = createProg(`
+  attribute vec2 aPos;
+  uniform mat4 uVP;
+  varying vec3 vPos;
+  void main() {
+    vPos = vec3(aPos.x, 0.0, aPos.y);
+    gl_Position = uVP * vec4(vPos, 1.0);
+  }
+`, `
+  #ifdef GL_FRAGMENT_PRECISION_HIGH
+  precision highp float;
+  #else
+  precision mediump float;
+  #endif
+  varying vec3 vPos;
+  uniform vec3 uCamPos, uSunDir, uSunColor, uFogColor, uAmbient;
+  uniform float uFogStart, uFogEnd, uTime, uNightFactor;
+
+  void main() {
+    float x = vPos.x, z = vPos.z;
+    float dist = length(uCamPos - vPos);
+    vec3 col;
+
+    // River corridor centered on x = 0 (width 220m, curves gently with z)
+    float riverCenter = sin(z * 0.0018) * 90.0;
+    float riverHalfW = 108.0;
+    float dRiver = abs(x - riverCenter);
+
+    if (dRiver < riverHalfW) {
+      // Animated coastal river water with distance-faded ripples (no moire)
+      float wFade = 1.0 - smoothstep(140.0, 950.0, dist);
+      vec2 wuv = vPos.xz * 0.055;
+      float w1 = sin(wuv.x * 1.1 + uTime * 1.2 + cos(wuv.y * 0.8) * 1.3);
+      float w2 = sin(wuv.y * 1.5 - uTime * 1.4 + wuv.x * 0.5);
+      vec3 N = normalize(vec3((w1 - w2) * 0.036 * wFade, 1.0, (w1 + w2) * 0.030 * wFade));
+      vec3 V = normalize(uCamPos - vPos);
+      float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2);
+
+      vec3 deep = mix(vec3(0.05, 0.16, 0.24), vec3(0.02, 0.05, 0.10), uNightFactor);
+      vec3 skyRefl = mix(uFogColor * 0.95, uFogColor * 0.72, uNightFactor);
+      col = mix(deep, skyRefl, clamp(fresnel * 0.92 + 0.14, 0.0, 0.95));
+
+      vec3 H = normalize(uSunDir + V);
+      float spec = pow(max(dot(N, H), 0.0), 72.0);
+      col += uSunColor * spec * (1.25 - 0.65 * uNightFactor);
+
+      // Gentle shoreline foam
+      float shore = smoothstep(riverHalfW - 6.0, riverHalfW, dRiver);
+      col = mix(col, mix(vec3(0.75, 0.84, 0.88), vec3(0.28, 0.36, 0.44), uNightFactor), shore * 0.42);
+    } else if (dRiver < riverHalfW + 34.0) {
+      // Waterfront parks & seawall promenade
+      float walk = smoothstep(riverHalfW + 10.0, riverHalfW + 11.5, dRiver);
+      vec3 parkCol = mix(vec3(0.22, 0.36, 0.21), vec3(0.07, 0.12, 0.09), uNightFactor);
+      vec3 seawall = mix(vec3(0.54, 0.54, 0.52), vec3(0.18, 0.20, 0.24), uNightFactor);
+      col = mix(seawall, parkCol, walk) * (uAmbient + uSunColor * (0.45 - 0.25 * uNightFactor));
+    } else {
+      // Urban grid: avenues every 120m
+      float gx = abs(mod(x + 60.0, 120.0) - 60.0);
+      float gz = abs(mod(z + 60.0, 120.0) - 60.0);
+      bool isRoadX = gx > 47.0;
+      bool isRoadZ = gz > 47.0;
+      if (isRoadX || isRoadZ) {
+        vec3 road = mix(vec3(0.18, 0.20, 0.23), vec3(0.07, 0.08, 0.11), uNightFactor);
+        // Dashed lane markings
+        float lane = 0.0;
+        if (gx > 59.35 && mod(z, 18.0) < 8.0) lane = 1.0;
+        if (gz > 59.35 && mod(x, 18.0) < 8.0) lane = 1.0;
+        vec3 dashCol = mix(vec3(0.86, 0.74, 0.38), vec3(0.62, 0.52, 0.26), uNightFactor);
+        col = mix(road, dashCol, lane * 0.85);
+        // Subtle streetlamp pool
+        float lamp = smoothstep(52.0, 58.0, max(gx, gz)) * (0.14 + 0.38 * uNightFactor);
+        float lampRep = max(0.0, sin(z * 0.16) * 0.5 + 0.5) * float(isRoadX) + max(0.0, sin(x * 0.16) * 0.5 + 0.5) * float(isRoadZ);
+        col += vec3(1.0, 0.76, 0.38) * lamp * clamp(lampRep, 0.0, 1.0) * 0.45;
+      } else {
+        // Sidewalk / city block concrete base
+        float inner = smoothstep(42.0, 45.0, max(gx, gz));
+        vec3 blockBase = mix(vec3(0.36, 0.38, 0.39), vec3(0.12, 0.13, 0.17), uNightFactor);
+        vec3 plaza = mix(vec3(0.46, 0.47, 0.46), vec3(0.16, 0.17, 0.20), uNightFactor);
+        col = mix(blockBase, plaza, inner) * (uAmbient + uSunColor * (0.48 - 0.25 * uNightFactor));
+      }
+    }
+
+    float fogF = smoothstep(uFogStart, uFogEnd, dist);
+    col = mix(col, uFogColor, fogF);
+    gl_FragColor = vec4(col, 1.0);
+  }
+`, ["aPos"]);
+
+/* --- Simple Lit Mesh Shader (F-22 Raptor, Rings, Drones, Traffic) --- */
+const meshProg = createProg(`
+  attribute vec3 aPos;
+  attribute vec3 aNorm;
+  attribute vec3 aColor;
+  attribute float aSpec;
+  uniform mat4 uVP;
+  uniform mat4 uModel;
+  varying vec3 vPos, vNorm, vColor;
+  varying float vSpec;
+  void main() {
+    vec4 wp = uModel * vec4(aPos, 1.0);
+    vPos = wp.xyz;
+    vNorm = mat3(uModel) * aNorm;
+    vColor = aColor;
+    vSpec = aSpec;
+    gl_Position = uVP * wp;
+  }
+`, `
+  #ifdef GL_FRAGMENT_PRECISION_HIGH
+  precision highp float;
+  #else
+  precision mediump float;
+  #endif
+  varying vec3 vPos, vNorm, vColor;
+  varying float vSpec;
+  uniform vec3 uCamPos, uSunDir, uSunColor, uAmbient, uFogColor, uTint;
+  uniform float uFogStart, uFogEnd, uEmissive, uAlpha;
+  void main() {
+    vec3 N = normalize(vNorm);
+    vec3 V = normalize(uCamPos - vPos);
+    float diff = max(dot(N, uSunDir), 0.0);
+    float fill = max(dot(N, vec3(-uSunDir.x, 0.5, -uSunDir.z)), 0.0) * 0.35;
+    vec3 H = normalize(uSunDir + V);
+    float spec = pow(max(dot(N, H), 0.0), 34.0) * vSpec;
+    float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0) * vSpec * 0.45;
+    vec3 col = vColor * uTint * (uAmbient + uSunColor * (diff * 0.95 + fill) + uEmissive)
+             + uSunColor * (spec + rim);
+    float fogF = smoothstep(uFogStart, uFogEnd, length(uCamPos - vPos));
+    col = mix(col, uFogColor, fogF * (1.0 - clamp(uEmissive * 0.65, 0.0, 0.7)));
+    gl_FragColor = vec4(col, uAlpha);
+  }
+`, ["aPos", "aNorm", "aColor", "aSpec"]);
+
+/* --- GPU-Animated Traffic Shader (zero CPU update per frame!) --- */
+const trafficProg = createProg(`
+  attribute vec3 aOffset;   // x: lanePos, y: y, z: startPos
+  attribute vec3 aMeta;     // x: axis (0=along Z, 1=along X), y: speed, z: colorSeed
+  attribute vec3 aCorner;   // local quad point (boxy streak light)
+  uniform mat4 uVP;
+  uniform float uTime;
+  varying vec3 vColor;
+  varying float vGlow;
+  void main() {
+    float span = 2400.0;
+    float p = mod(aOffset.z + uTime * aMeta.y + span * 0.5, span) - span * 0.5;
+    vec3 wp;
+    if (aMeta.x < 0.5) {
+      wp = vec3(aOffset.x + aCorner.x * 1.1, aOffset.y + aCorner.y, p + aCorner.z * 3.4);
+    } else {
+      wp = vec3(p + aCorner.z * 3.4, aOffset.y + aCorner.y, aOffset.x + aCorner.x * 1.1);
+    }
+    // Front headlight vs rear taillight
+    float isFront = sign(aMeta.y) * aCorner.z;
+    if (isFront > 0.2) {
+      vColor = vec3(1.0, 0.96, 0.84);
+      vGlow = 1.0;
+    } else if (isFront < -0.2) {
+      vColor = vec3(1.0, 0.24, 0.20);
+      vGlow = 0.85;
+    } else {
+      vColor = mix(vec3(0.75,0.78,0.84), vec3(0.16,0.22,0.32), aMeta.z);
+      vGlow = 0.0;
+    }
+    gl_Position = uVP * vec4(wp, 1.0);
+  }
+`, `
+  #ifdef GL_FRAGMENT_PRECISION_HIGH
+  precision highp float;
+  #else
+  precision mediump float;
+  #endif
+  varying vec3 vColor;
+  varying float vGlow;
+  uniform vec3 uFogColor;
+  uniform float uNightFactor;
+  void main() {
+    float boost = mix(0.9, 1.85, vGlow * uNightFactor);
+    gl_FragColor = vec4(vColor * boost, 1.0);
+  }
+`, ["aOffset", "aMeta", "aCorner"]);
+
+/* --- Unlit Color/Alpha Shader (Afterburner plumes, Contrails, Tracers, Particles) --- */
+const fxProg = createProg(`
+  attribute vec3 aPos;
+  attribute vec4 aColor;
+  uniform mat4 uVP;
+  uniform mat4 uModel;
+  varying vec4 vColor;
+  void main() {
+    vColor = aColor;
+    gl_Position = uVP * uModel * vec4(aPos, 1.0);
+  }
+`, `
+  #ifdef GL_FRAGMENT_PRECISION_HIGH
+  precision highp float;
+  #else
+  precision mediump float;
+  #endif
+  varying vec4 vColor;
+  void main() {
+    gl_FragColor = vColor;
+  }
+`, ["aPos", "aColor"]);
+
+/* ============================================================================
+   3. GEOMETRY HELPERS (auto CCW winding check!)
+   ========================================================================== */
+function pushQuad(out, p0, p1, p2, p3, nx, ny, nz, extraFn) {
+  const e1 = [p1[0]-p0[0], p1[1]-p0[1], p1[2]-p0[2]];
+  const e2 = [p2[0]-p0[0], p2[1]-p0[1], p2[2]-p0[2]];
+  const cx = e1[1]*e2[2]-e1[2]*e2[1];
+  const cy = e1[2]*e2[0]-e1[0]*e2[2];
+  const cz = e1[0]*e2[1]-e1[1]*e2[0];
+  if (cx*nx + cy*ny + cz*nz < 0) {
+    const tmp = p1; p1 = p3; p3 = tmp;
+  }
+  const ex = extraFn();
+  const verts = [p0, p1, p2, p0, p2, p3];
+  for (let i=0; i<6; i++) {
+    out.push(verts[i][0], verts[i][1], verts[i][2], nx, ny, nz, ...ex);
+  }
+}
+function pushTri(out, p0, p1, p2, extraFn) {
+  const e1 = v3Sub(p1, p0), e2 = v3Sub(p2, p0);
+  const n = v3Norm(v3Cross(e1, e2));
+  const ex = extraFn();
+  out.push(
+    p0[0], p0[1], p0[2], n[0], n[1], n[2], ...ex,
+    p1[0], p1[1], p1[2], n[0], n[1], n[2], ...ex,
+    p2[0], p2[1], p2[2], n[0], n[1], n[2], ...ex
+  );
+}
+function pushBox(out, cx, y0, cz, w, h, d, col, mat) {
+  const x0=cx-w*0.5, x1=cx+w*0.5, z0=cz-d*0.5, z1=cz+d*0.5, y1=y0+h;
+  const ex = () => [col[0], col[1], col[2], mat[0], mat[1], mat[2]];
+  // Top (no bottom!)
+  pushQuad(out, [x0,y1,z0],[x0,y1,z1],[x1,y1,z1],[x1,y1,z0], 0,1,0, ex);
+  // 4 sides
+  pushQuad(out, [x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1], 0,0,1, ex);
+  pushQuad(out, [x1,y0,z0],[x0,y0,z0],[x0,y1,z0],[x1,y1,z0], 0,0,-1, ex);
+  pushQuad(out, [x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1], 1,0,0, ex);
+  pushQuad(out, [x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0], -1,0,0, ex);
+}
+function makeVBO(data) {
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+  return buf;
+}
+
+/* ============================================================================
+   4. PROCEDURAL METROPOLIS GENERATOR (Skyscrapers, Bridges, Parks, Traffic)
+   ========================================================================== */
+const WORLD_HALF = 1200;
+const riverCenterAt = (z) => Math.sin(z * 0.0018) * 90.0;
+const RIVER_HALF_W = 108.0;
+
+// Deterministic PRNG so the skyline stays iconic & reproducible
+let _seed = 22022;
+const rand = () => {
+  _seed = (_seed * 1664525 + 1013904223) >>> 0;
+  return _seed / 4294967296;
+};
+
+const cityVerts = [];
+const buildings = []; // Collision AABBs
+const bridges = [];   // Fly-under bonus arches
+const spatialHash = new Map();
+const CELL = 160;
+
+function addBuildingBox(cx, cz, w, d, h, col, styleSeed, styleType=1) {
+  pushBox(cityVerts, cx, 0, cz, w, h, d, col, [styleType, h, styleSeed]);
+  const b = { minX: cx-w*0.5, maxX: cx+w*0.5, minZ: cz-d*0.5, maxZ: cz+d*0.5, h, cx, cz };
+  buildings.push(b);
+  const ix0 = Math.floor(b.minX / CELL), ix1 = Math.floor(b.maxX / CELL);
+  const iz0 = Math.floor(b.minZ / CELL), iz1 = Math.floor(b.maxZ / CELL);
+  for (let ix=ix0; ix<=ix1; ix++) {
+    for (let iz=iz0; iz<=iz1; iz++) {
+      const k = ix + "," + iz;
+      let arr = spatialHash.get(k);
+      if (!arr) { arr = []; spatialHash.set(k, arr); }
+      arr.push(b);
+    }
+  }
+}
+
+const PALETTE = [
+  [0.64, 0.67, 0.72], // cool limestone
+  [0.44, 0.54, 0.62], // steel blue glass
+  [0.34, 0.44, 0.52], // deep curtain wall
+  [0.72, 0.66, 0.58], // warm travertine
+  [0.52, 0.50, 0.48], // warm charcoal
+  [0.40, 0.52, 0.54], // coastal teal glass
+  [0.60, 0.55, 0.50]  // bronze-concrete
+];
+
+// Generate dense metropolitan blocks around the river
+for (let bx = -1140; bx <= 1140; bx += 120) {
+  for (let bz = -1140; bz <= 1140; bz += 120) {
+    const cx = bx;
+    const cz = bz;
+    const rc = riverCenterAt(cz);
+    const dRiver = Math.abs(cx - rc);
+    if (dRiver < RIVER_HALF_W + 64) continue; // Keep river + waterfront park open!
+
+    const distCore = Math.hypot(dRiver - 260, cz * 0.85);
+    const downtownFactor = clamp(1.0 - distCore / 950, 0.0, 1.0);
+    // Count buildings in this city block (1-2 towers or 2-3 mid-rises)
+    const count = downtownFactor > 0.55 ? (rand() < 0.45 ? 1 : 2) : (rand() < 0.5 ? 2 : 3);
+    const subOffsets = count === 1
+      ? [[0, 0, 56 + rand()*16, 56 + rand()*16]]
+      : count === 2
+        ? (rand() < 0.5
+            ? [[-21, 0, 34, 58], [21, 0, 34, 54]]
+            : [[0, -21, 58, 34], [0, 21, 54, 34]])
+        : [[-20, -20, 30, 30], [20, -18, 28, 32], [0, 21, 48, 26]];
+
+    for (const [ox, oz, w, d] of subOffsets) {
+      const px = cx + ox + (rand()-0.5)*4;
+      const pz = cz + oz + (rand()-0.5)*4;
+      if (Math.abs(px - riverCenterAt(pz)) < RIVER_HALF_W + 58) continue;
+
+      const baseH = 26 + downtownFactor * downtownFactor * 210 + rand() * (55 + downtownFactor * 95);
+      const h = Math.round(baseH);
+      const col = PALETTE[Math.floor(rand() * PALETTE.length)].slice();
+      // Slight tint variation
+      const shade = 0.88 + rand() * 0.22;
+      col[0]*=shade; col[1]*=shade; col[2]*=shade;
+      const seed = rand();
+      const styleType = rand() < 0.5 ? 1 : 2;
+      addBuildingBox(px, pz, w, d, h, col, seed, styleType);
+
+      // Stepped Art-Deco crown or mechanical penthouse on taller towers
+      if (h > 105 && rand() < 0.72) {
+        const tw = w * (0.58 + rand()*0.16), td = d * (0.58 + rand()*0.16);
+        const th = 16 + rand() * 34;
+        pushBox(cityVerts, px, h, pz, tw, th, td, [col[0]*1.04, col[1]*1.04, col[2]*1.04], [styleType, h+th, seed+0.13]);
+        // Thin spire + blinking red aviation beacon on supertalls!
+        if (h > 175) {
+          const spH = 22 + rand() * 24;
+          pushBox(cityVerts, px, h+th, pz, 2.2, spH, 2.2, [0.76,0.78,0.82], [0, 0, 0]);
+          pushBox(cityVerts, px, h+th+spH, pz, 2.6, 2.6, 2.6, [1.0, 0.22, 0.16], [0, 0, 2.0 + seed]);
+        } else if (rand() < 0.45) {
+          pushBox(cityVerts, px+tw*0.35, h+th, pz+td*0.35, 2.0, 2.0, 2.0, [1.0, 0.24, 0.18], [0, 0, 2.0 + seed]);
+        }
+      } else if (h > 70 && rand() < 0.4) {
+        pushBox(cityVerts, px, h, pz, w*0.35, 5.5, d*0.35, [0.38,0.40,0.43], [0,0,0]);
+      }
+    }
+  }
+}
+
+// Waterfront park trees (low-poly pyramidal evergreens + canopies)
+const treeColors = [[0.18,0.34,0.18],[0.22,0.38,0.20],[0.26,0.36,0.17]];
+for (let z = -1080; z <= 1080; z += 36) {
+  const rc = riverCenterAt(z);
+  for (const side of [-1, 1]) {
+    if (rand() < 0.3) continue;
+    const tx = rc + side * (RIVER_HALF_W + 18 + rand()*14);
+    const tz = z + (rand()-0.5)*14;
+    const th = 9 + rand() * 9;
+    const r = 3.8 + rand() * 2.2;
+    const col = treeColors[Math.floor(rand()*treeColors.length)];
+    pushBox(cityVerts, tx, 0, tz, 1.3, 4.0, 1.3, [0.28,0.20,0.14], [0,0,0]);
+    pushBox(cityVerts, tx, 3.6, tz, r*1.7, th*0.55, r*1.7, col, [0,0,0]);
+    pushBox(cityVerts, tx, 3.6+th*0.48, tz, r*1.05, th*0.45, r*1.05, [col[0]*1.1, col[1]*1.12, col[2]*1.05], [0,0,0]);
+  }
+}
+
+// 4 Iconic Steel Arch Bridges spanning the river (wide enough to fly UNDER!)
+const BRIDGE_ZS = [-660, -180, 240, 720];
+for (const bz of BRIDGE_ZS) {
+  const rc = riverCenterAt(bz);
+  const deckY = 30;
+  const spanW = 290;
+  const deckD = 24;
+  // Road deck
+  pushBox(cityVerts, rc, deckY - 3, bz, spanW, 3.6, deckD, [0.30, 0.32, 0.35], [0, 0, 0]);
+  // Twin steel suspension towers
+  for (const sx of [-1, 1]) {
+    const px = rc + sx * 92;
+    for (const sz of [-1, 1]) {
+      pushBox(cityVerts, px, 0, bz + sz * 11, 6.2, 82, 5.2, [0.78, 0.32, 0.24], [0, 0, 0]);
+    }
+    // Cross beam + beacon lights
+    pushBox(cityVerts, px, 72, bz, 5.2, 4.5, 26, [0.80, 0.34, 0.25], [0, 0, 0]);
+    pushBox(cityVerts, px, 82, bz - 11, 2.4, 2.4, 2.4, [1.0, 0.22, 0.16], [0, 0, 2.1 + bz*0.001]);
+    pushBox(cityVerts, px, 82, bz + 11, 2.4, 2.4, 2.4, [1.0, 0.22, 0.16], [0, 0, 2.3 + bz*0.001]);
+    // Deck edge glowing lights
+    for (let lx = -110; lx <= 110; lx += 36) {
+      pushBox(cityVerts, rc + lx, deckY + 1.0, bz + sx * 11.5, 1.8, 1.6, 1.8, [1.0, 0.85, 0.48], [0, 0, 2.5 + lx*0.02]);
+    }
+  }
+  // Continuous suspension cables (real catenary curve + vertical suspenders!)
+  const pushCable = (x0, y0, x1, y1, z, r, col) => {
+    const dx = x1 - x0, dy = y1 - y0;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len * r, ny = dx / len * r;
+    const z0 = z - r, z1 = z + r;
+    const ex = () => [col[0], col[1], col[2], 0, 0, 0];
+    pushQuad(cityVerts, [x0-nx,y0-ny,z1],[x1-nx,y1-ny,z1],[x1+nx,y1+ny,z1],[x0+nx,y0+ny,z1], 0,0,1, ex);
+    pushQuad(cityVerts, [x1-nx,y1-ny,z0],[x0-nx,y0-ny,z0],[x0+nx,y0+ny,z0],[x1+nx,y1+ny,z0], 0,0,-1, ex);
+    pushQuad(cityVerts, [x0+nx,y0+ny,z1],[x1+nx,y1+ny,z1],[x1+nx,y1+ny,z0],[x0+nx,y0+ny,z0], nx/r,ny/r,0, ex);
+    pushQuad(cityVerts, [x1-nx,y1-ny,z1],[x0-nx,y0-ny,z1],[x0-nx,y0-ny,z0],[x1-nx,y1-ny,z0], -nx/r,-ny/r,0, ex);
+  };
+  const cableCol = [0.80, 0.36, 0.28];
+  const suspCol  = [0.76, 0.78, 0.82];
+  const catY = (u) => {
+    // u in [-1, 1] -> tower top (y=79) curving down smoothly to y=35 at center
+    return deckY + 5 + u * u * 44;
+  };
+  for (const sz of [-1, 1]) {
+    const cz = bz + sz * 11;
+    // Main center span catenary cable (12 smooth connected angled segments)
+    for (let i = 0; i < 12; i++) {
+      const u0 = -1 + (i / 12) * 2;
+      const u1 = -1 + ((i + 1) / 12) * 2;
+      const x0 = rc + u0 * 92, y0 = catY(u0);
+      const x1 = rc + u1 * 92, y1 = catY(u1);
+      pushCable(x0, y0, x1, y1, cz, 0.95, cableCol);
+      // Vertical suspender cable dropping into deck
+      if (i > 0) {
+        pushBox(cityVerts, x0, deckY, cz, 0.75, Math.max(1, y0 - deckY), 0.75, suspCol, [0, 0, 0]);
+      }
+    }
+    // Shore back-span anchor cables
+    pushCable(rc - 145, deckY, rc - 92, 79, cz, 0.9, cableCol);
+    pushCable(rc + 92, 79, rc + 145, deckY, cz, 0.9, cableCol);
+  }
+  bridges.push({ x: rc, z: bz, halfW: 82, deckY, clearedCooldown: 0 });
+}
+
+const cityVBO = makeVBO(cityVerts);
+const cityVertCount = cityVerts.length / 12;
+
+// Ground quad (huge expanse so horizon never shows sharp edges)
+const G = 4200;
+const groundVBO = makeVBO([-G,-G, G,-G, G,G, -G,-G, G,G, -G,G]);
+
+// Sky fullscreen quad
+const skyVBO = makeVBO([-1,-1, 1,-1, 1,1, -1,-1, 1,1, -1,1]);
+
+// GPU-Animated Traffic buffer (160 fast cars along city avenues!)
+const trafficVerts = [];
+const carQuad = [
+  [-1,0,-1],[1,0,-1],[1,0,1], [-1,0,-1],[1,0,1],[-1,0,1],
+  [-1,1.35,-1],[1,1.35,-1],[1,1.35,1], [-1,1.35,-1],[1,1.35,1],[-1,1.35,1],
+  [-1,0,1],[1,0,1],[1,1.35,1], [-1,0,1],[1,1.35,1],[-1,1.35,1],
+  [1,0,-1],[-1,0,-1],[-1,1.35,-1], [1,0,-1],[-1,1.35,-1],[1,1.35,-1],
+];
+for (let i = 0; i < 160; i++) {
+  const axis = i < 90 ? 0 : 1; // 0 = along Z, 1 = along X
+  let lanePos;
+  if (axis === 0) {
+    // Pick avenue outside river corridor
+    const av = [-900,-780,-660,-540,-420,-300,300,420,540,660,780,900][Math.floor(rand()*12)];
+    const dir = rand() < 0.5 ? 1 : -1;
+    lanePos = av + 60 + dir * 4.2;
+    const speed = dir * (28 + rand() * 24);
+    const start = (rand() - 0.5) * 2300;
+    const cSeed = rand();
+    for (const c of carQuad) trafficVerts.push(lanePos, 0.35, start, axis, speed, cSeed, c[0], c[1], c[2]);
+  } else {
+    const av = [-900,-780,-660,-420,-300,-180,-60,60,180,300,420,540,660,780,900][Math.floor(rand()*15)];
+    const dir = rand() < 0.5 ? 1 : -1;
+    lanePos = av + 60 + dir * 4.2;
+    const speed = dir * (28 + rand() * 24);
+    const start = (rand() - 0.5) * 2300;
+    const cSeed = rand();
+    for (const c of carQuad) trafficVerts.push(lanePos, 0.35, start, axis, speed, cSeed, c[0], c[1], c[2]);
+  }
+}
+const trafficVBO = makeVBO(trafficVerts);
+const trafficVertCount = trafficVerts.length / 9;
+
+/* ============================================================================
+   5. SCULPTED 3D F-22 RAPTOR MESH (authentic stealth silhouette!)
+   ========================================================================== */
+const raptorVerts = [];
+function rTri(p0, p1, p2, col, spec=0.45) {
+  pushTri(raptorVerts, p0, p1, p2, () => [col[0], col[1], col[2], spec]);
+}
+function rQuad(p0, p1, p2, p3, col, spec=0.45) {
+  rTri(p0, p1, p2, col, spec);
+  rTri(p0, p2, p3, col, spec);
+}
+const RAM_TOP   = [0.46, 0.50, 0.55]; // Tactical matte gray top
+const RAM_LIGHT = [0.60, 0.64, 0.69]; // Stealth edge trim
+const RAM_BOT   = [0.34, 0.38, 0.43]; // Belly
+const RAM_DARK  = [0.16, 0.19, 0.23]; // Intakes / nozzles
+const CANOPY    = [0.76, 0.62, 0.28]; // Iconic F-22 gold-tinted stealth canopy!
+
+// Build symmetric halves (s = +1 right, s = -1 left) with proper winding
+for (const s of [1, -1]) {
+  const mk = (x, y, z) => [x * s, y, z];
+  const tri = (a, b, c, col, sp) => s > 0 ? rTri(mk(...a), mk(...b), mk(...c), col, sp)
+                                          : rTri(mk(...a), mk(...c), mk(...b), col, sp);
+  const quad = (a, b, c, d, col, sp) => s > 0 ? rQuad(mk(...a), mk(...b), mk(...c), mk(...d), col, sp)
+                                              : rQuad(mk(...a), mk(...d), mk(...c), mk(...b), col, sp);
+
+  // Sleek chined nose cone (-Z forward)
+  const nose = [0, -0.05, -7.8];
+  const fTop = [0, 0.55, -3.5];
+  const fCh  = [0.95, 0.05, -3.4];
+  const fBot = [0, -0.45, -3.5];
+  tri(nose, fCh, fTop, RAM_TOP, 0.5);
+  tri(nose, fBot, fCh, RAM_BOT, 0.35);
+
+  // Mid fuselage spine & chine
+  const mTop = [0, 0.65, 2.2];
+  const mCh  = [1.65, 0.05, 1.8];
+  const mBot = [0.85, -0.58, 2.0];
+  quad(fTop, fCh, mCh, mTop, RAM_TOP, 0.5);
+  quad(fCh, fBot, mBot, mCh, RAM_BOT, 0.35);
+
+  // Aft twin-engine nacelle housing
+  const aTop = [0.65, 0.48, 5.4];
+  const aOuter = [1.55, 0.05, 5.2];
+  const aBot = [0.75, -0.46, 5.4];
+  quad(mTop, mCh, aOuter, aTop, RAM_TOP, 0.5);
+  quad(mCh, mBot, aBot, aOuter, RAM_BOT, 0.35);
+  // Center aft spine bridge
+  quad(mTop, aTop, [0, 0.36, 5.2], [0, 0.65, 2.2], RAM_TOP, 0.5);
+
+  // Caret stealth air intake ramp on sides
+  const inA = [1.02, 0.14, -2.5];
+  const inB = [1.85, 0.18, -1.7];
+  const inC = [1.75, -0.42, -1.7];
+  const inD = [0.95, -0.38, -2.5];
+  quad(inA, inB, inC, inD, RAM_DARK, 0.25);
+  quad(inB, [1.95, 0.15, 2.6], [1.82, -0.44, 2.6], inC, RAM_TOP, 0.45);
+  quad(inA, [1.10, 0.45, -1.2], [1.95, 0.15, 2.6], inB, RAM_LIGHT, 0.5);
+
+  // Iconic F-22 golden stealth bubble canopy
+  const c0 = [0, 0.56, -3.3];
+  const c1 = [0.58, 0.52, -2.0];
+  const c2 = [0, 1.32, -1.1];
+  const c3 = [0.52, 0.56, 0.4];
+  const c4 = [0, 0.96, 1.3];
+  tri(c0, c1, c2, CANOPY, 0.95);
+  tri(c2, c1, c3, CANOPY, 0.95);
+  tri(c2, c3, c4, CANOPY, 0.95);
+
+  // Diamond Main Wing (swept leading edge, forward-swept trailing edge!)
+  const wRootF = [1.55, 0.08, -1.9];
+  const wTipF  = [6.80, -0.08, 2.2];
+  const wTipR  = [6.80, -0.10, 3.6];
+  const wRootR = [1.55, 0.04, 4.1];
+  quad(wRootF, wTipF, wTipR, wRootR, RAM_TOP, 0.48);
+  // Slight thickness / underside
+  quad(wRootF, wRootR, wTipR, wTipF, RAM_BOT, 0.32);
+  // Lighter leading edge stealth tape
+  quad(wRootF, [1.55, 0.12, -1.35], [6.75, -0.04, 2.45], wTipF, RAM_LIGHT, 0.55);
+
+  // Horizontal Stabilator
+  const sRF = [1.45, 0.05, 4.2];
+  const sTF = [4.05, -0.02, 5.75];
+  const sTR = [3.70, -0.03, 6.75];
+  const sRR = [1.42, 0.02, 6.3];
+  quad(sRF, sTF, sTR, sRR, RAM_TOP, 0.48);
+  quad(sRF, sRR, sTR, sTF, RAM_BOT, 0.32);
+
+  // Twin Canted Outward Vertical Tail Fins (the unmistakable F-22 signature!)
+  const vRF = [1.05, 0.40, 2.6];
+  const vRR = [1.18, 0.32, 5.55];
+  const vTF = [2.42, 2.72, 4.95];
+  const vTR = [2.52, 2.68, 6.45];
+  quad(vRF, vTF, vTR, vRR, RAM_TOP, 0.52);
+  quad(vRF, vRR, vTR, vTF, RAM_LIGHT, 0.52);
+
+  // Squared 2D Thrust-Vectoring Exhaust Nozzle
+  quad([0.28, 0.32, 5.35], [1.22, 0.32, 5.35], [1.22, -0.26, 5.35], [0.28, -0.26, 5.35], RAM_DARK, 0.35);
+  quad([0.28, 0.32, 5.35], [1.22, 0.32, 5.35], [1.18, 0.25, 6.25], [0.34, 0.25, 6.25], RAM_DARK, 0.4);
+  quad([1.22, -0.26, 5.35], [0.28, -0.26, 5.35], [0.34, -0.18, 6.25], [1.18, -0.18, 6.25], RAM_DARK, 0.4);
+  quad([1.22, 0.32, 5.35], [1.22, -0.26, 5.35], [1.18, -0.18, 6.25], [1.18, 0.25, 6.25], RAM_DARK, 0.4);
+  quad([0.28, -0.26, 5.35], [0.28, 0.32, 5.35], [0.34, 0.25, 6.25], [0.34, -0.18, 6.25], RAM_DARK, 0.4);
+}
+const raptorVBO = makeVBO(raptorVerts);
+const raptorVertCount = raptorVerts.length / 10;
+
+/* --- Tactical Ring Mesh (16-segment sleek glowing torus ring) --- */
+const ringVerts = [];
+const RING_R = 26, RING_T = 2.1, RING_SEG = 20;
+for (let i = 0; i < RING_SEG; i++) {
+  const a0 = (i / RING_SEG) * Math.PI * 2;
+  const a1 = ((i + 1) / RING_SEG) * Math.PI * 2;
+  const c0=Math.cos(a0), s0=Math.sin(a0), c1=Math.cos(a1), s1=Math.sin(a1);
+  const p = (rad, a, z) => [Math.cos(a)*rad, Math.sin(a)*rad, z];
+  const col = [1, 1, 1];
+  const ex = () => [col[0], col[1], col[2], 0.35];
+  pushQuad(ringVerts, p(RING_R-RING_T,a0,RING_T), p(RING_R+RING_T,a0,RING_T), p(RING_R+RING_T,a1,RING_T), p(RING_R-RING_T,a1,RING_T), 0,0,1, ex);
+  pushQuad(ringVerts, p(RING_R+RING_T,a0,-RING_T), p(RING_R-RING_T,a0,-RING_T), p(RING_R-RING_T,a1,-RING_T), p(RING_R+RING_T,a1,-RING_T), 0,0,-1, ex);
+  pushQuad(ringVerts, p(RING_R+RING_T,a0,RING_T), p(RING_R+RING_T,a0,-RING_T), p(RING_R+RING_T,a1,-RING_T), p(RING_R+RING_T,a1,RING_T), (c0+c1)*0.5,(s0+s1)*0.5,0, ex);
+  pushQuad(ringVerts, p(RING_R-RING_T,a0,-RING_T), p(RING_R-RING_T,a0,RING_T), p(RING_R-RING_T,a1,RING_T), p(RING_R-RING_T,a1,-RING_T), -(c0+c1)*0.5,-(s0+s1)*0.5,0, ex);
+}
+const ringVBO = makeVBO(ringVerts);
+const ringVertCount = ringVerts.length / 10;
+
+/* --- Target Drone Mesh (octahedral tactical drone) --- */
+const droneVerts = [];
+{
+  const R = 7.5;
+  const top=[0,R,0], bot=[0,-R,0], px=[R,0,0], nx=[-R,0,0], pz=[0,0,R], nz=[0,0,-R];
+  const dCol1=[1.0, 0.34, 0.22], dCol2=[1.0, 0.62, 0.20];
+  pushTri(droneVerts, top, pz, px, () => [...dCol1, 0.6]);
+  pushTri(droneVerts, top, px, nz, () => [...dCol2, 0.6]);
+  pushTri(droneVerts, top, nz, nx, () => [...dCol1, 0.6]);
+  pushTri(droneVerts, top, nx, pz, () => [...dCol2, 0.6]);
+  pushTri(droneVerts, bot, px, pz, () => [...dCol2, 0.6]);
+  pushTri(droneVerts, bot, nz, px, () => [...dCol1, 0.6]);
+  pushTri(droneVerts, bot, nx, nz, () => [...dCol2, 0.6]);
+  pushTri(droneVerts, bot, pz, nx, () => [...dCol1, 0.6]);
+}
+const droneVBO = makeVBO(droneVerts);
+const droneVertCount = droneVerts.length / 10;
+
+/* --- Dynamic FX buffer (afterburners, wingtip contrails, tracers, sparks) --- */
+const fxVBO = gl.createBuffer();
+const MAX_FX_VERTS = 4096;
+const fxData = new Float32Array(MAX_FX_VERTS * 7);
+let fxVertCount = 0;
+
+function fxTri(p0, p1, p2, r, g, b, a) {
+  if (fxVertCount + 3 > MAX_FX_VERTS) return;
+  let o = fxVertCount * 7;
+  fxData[o]=p0[0]; fxData[o+1]=p0[1]; fxData[o+2]=p0[2]; fxData[o+3]=r; fxData[o+4]=g; fxData[o+5]=b; fxData[o+6]=a; o+=7;
+  fxData[o]=p1[0]; fxData[o+1]=p1[1]; fxData[o+2]=p1[2]; fxData[o+3]=r; fxData[o+4]=g; fxData[o+5]=b; fxData[o+6]=a; o+=7;
+  fxData[o]=p2[0]; fxData[o+1]=p2[1]; fxData[o+2]=p2[2]; fxData[o+3]=r; fxData[o+4]=g; fxData[o+5]=b; fxData[o+6]=a;
+  fxVertCount += 3;
+}
+function fxQuad(p0, p1, p2, p3, r, g, b, a) {
+  fxTri(p0, p1, p2, r, g, b, a);
+  fxTri(p0, p2, p3, r, g, b, a);
+}
+function fxSeg(a, b, w, r, g, bcol, alpha) {
+  // Billboarded-ish thick ribbon segment
+  fxQuad([a[0]-w,a[1],a[2]], [a[0]+w,a[1],a[2]], [b[0]+w,b[1],b[2]], [b[0]-w,b[1],b[2]], r,g,bcol,alpha);
+  fxQuad([a[0],a[1]-w,a[2]], [a[0],a[1]+w,a[2]], [b[0],b[1]+w,b[2]], [b[0],b[1]-w,b[2]], r,g,bcol,alpha);
+}
+
+/* ============================================================================
+   6. TIME-OF-DAY THEMES & QUALITY PRESETS
+   ========================================================================== */
+const THEMES = [
+  {
+    id: "sunset", label: "BATIM", fullLabel: "Gün Batımı",
+    sunDir: v3Norm([-0.72, 0.24, -0.65]),
+    sunColor: [1.0, 0.72, 0.44],
+    skyTop: [0.16, 0.30, 0.56],
+    skyMid: [0.46, 0.52, 0.68],
+    skyHorizon: [0.96, 0.64, 0.46],
+    ambient: [0.34, 0.36, 0.48],
+    fogColor: [0.88, 0.62, 0.49],
+    nightFactor: 0.32
+  },
+  {
+    id: "day", label: "GÜNDÜZ", fullLabel: "Gündüz",
+    sunDir: v3Norm([0.55, 0.68, -0.48]),
+    sunColor: [1.0, 0.96, 0.88],
+    skyTop: [0.16, 0.46, 0.86],
+    skyMid: [0.44, 0.70, 0.94],
+    skyHorizon: [0.80, 0.89, 0.96],
+    ambient: [0.48, 0.54, 0.64],
+    fogColor: [0.76, 0.86, 0.94],
+    nightFactor: 0.0
+  },
+  {
+    id: "night", label: "GECE", fullLabel: "Gece",
+    sunDir: v3Norm([-0.45, 0.38, -0.80]),
+    sunColor: [0.58, 0.72, 0.96],
+    skyTop: [0.03, 0.05, 0.12],
+    skyMid: [0.06, 0.10, 0.20],
+    skyHorizon: [0.16, 0.20, 0.30],
+    ambient: [0.16, 0.20, 0.30],
+    fogColor: [0.12, 0.16, 0.24],
+    nightFactor: 1.0
+  }
+];
+
+const QUALITIES = [
+  { id: "low",  label: "DÜŞÜK",  fullLabel: "Düşük",  dprMax: 0.85, fogStart: 320, fogEnd: 1050, far: 1250 },
+  { id: "med",  label: "ORTA",   fullLabel: "Orta",   dprMax: 1.15, fogStart: 500, fogEnd: 1450, far: 1650 },
+  { id: "high", label: "YÜKSEK", fullLabel: "Yüksek", dprMax: 1.75, fogStart: 680, fogEnd: 1900, far: 2150 }
+];
+
+let themeIdx = 0;
+let qualIdx = 1;
+let invertY = false;
+let camMode = 0; // 0: chase, 1: close, 2: cockpit
+const CAM_NAMES = ["TAKİP", "YAKIN", "KOKPİT"];
+
+/* ============================================================================
+   7. PROCEDURAL WEB AUDIO ENGINE (zero external audio files!)
+   ========================================================================== */
+const audio = {
+  ctx: null, muted: false, jetGain: null, jetFilter: null, osc: null, ready: false,
+  init() {
+    if (this.ready) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+      // Filtered noise turbine whoosh
+      const bufLen = this.ctx.sampleRate * 2;
+      const buf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < bufLen; i++) d[i] = Math.random() * 2 - 1;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf; src.loop = true;
+
+      this.jetFilter = this.ctx.createBiquadFilter();
+      this.jetFilter.type = "bandpass";
+      this.jetFilter.frequency.value = 260;
+      this.jetFilter.Q.value = 0.7;
+
+      this.jetGain = this.ctx.createGain();
+      this.jetGain.gain.value = 0.0;
+
+      src.connect(this.jetFilter);
+      this.jetFilter.connect(this.jetGain);
+      this.jetGain.connect(this.ctx.destination);
+      src.start();
+      this.ready = true;
+    } catch (e) {}
+  },
+  resume() { if (this.ctx && this.ctx.state === "suspended") this.ctx.resume().catch(()=>{}); },
+  updateJet(speedNorm, boost, active) {
+    if (!this.ready) return;
+    const t = this.ctx.currentTime;
+    const targetGain = (!active || this.muted) ? 0.0 : (0.045 + speedNorm * 0.065 + (boost ? 0.055 : 0));
+    this.jetGain.gain.setTargetAtTime(targetGain, t, 0.08);
+    this.jetFilter.frequency.setTargetAtTime(210 + speedNorm * 320 + (boost ? 240 : 0), t, 0.08);
+  },
+  tone(freq, dur, vol=0.12, type="triangle", slideTo=null) {
+    if (!this.ready || this.muted) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(this.ctx.destination);
+    o.start(t); o.stop(t + dur + 0.02);
+  },
+  ring(combo) {
+    const f = 520 + Math.min(combo, 10) * 65;
+    this.tone(f, 0.14, 0.11, "sine", f * 1.4);
+    setTimeout(() => this.tone(f * 1.5, 0.18, 0.09, "triangle"), 55);
+  },
+  shoot() { this.tone(175, 0.05, 0.05, "sawtooth", 70); },
+  boom() { this.tone(140, 0.28, 0.14, "sawtooth", 36); },
+  hit()  { this.tone(110, 0.26, 0.16, "square", 45); }
+};
+
+/* ============================================================================
+   8. GAME STATE, RINGS, DRONES, BULLETS, PARTICLES
+   ========================================================================== */
+const rings = [];
+const drones = [];
+const bullets = [];
+const particles = [];
+const trailL = [];
+const trailR = [];
+let nextRingIdx = 0;
+
+// Iconic flying route rings through downtown canyons & along the river
+const RING_PRESETS = [
+  [0, 56, -180],     // Over river bridge 2
+  [0, 18, -320],     // Low river run!
+  [20, 74, -520],
+  [0, 16, -660],     // Right under/near bridge 1!
+  [185, 88, -620],
+  [300, 108, -360],
+  [260, 78, -80],
+  [240, 96, 180],
+  [0, 18, 240],      // River bridge 3
+  [-220, 86, 160],
+  [-300, 118, -120],
+  [-260, 82, -380],
+  [-180, 94, -580],
+  [0, 130, -420],
+  [140, 145, -140],
+  [0, 20, 720],      // River bridge 4
+];
+
+function resetEntities() {
+  rings.length = 0;
+  for (let i = 0; i < RING_PRESETS.length; i++) {
+    const [x, y, z] = RING_PRESETS[i];
+    const [nx, , nz] = RING_PRESETS[(i + 1) % RING_PRESETS.length];
+    const ang = Math.atan2(nx - x, nz - z);
+    rings.push({ x, y, z, yaw: ang, spin: i * 0.4, cooldown: 0 });
+  }
+  nextRingIdx = 0;
+
+  drones.length = 0;
+  for (let i = 0; i < 12; i++) {
+    spawnDrone(i);
+  }
+  bullets.length = 0;
+  particles.length = 0;
+  trailL.length = 0;
+  trailR.length = 0;
+}
+
+function spawnDrone(seedIdx = 0) {
+  const angle = (seedIdx * 1.13 + Math.random() * 1.4);
+  const rad = 180 + Math.random() * 620;
+  const x = Math.cos(angle) * rad;
+  const z = Math.sin(angle) * rad;
+  const y = 70 + Math.random() * 160;
+  drones.push({
+    x, y, z, baseX: x, baseZ: z, baseY: y,
+    phase: Math.random() * Math.PI * 2,
+    orbitR: 36 + Math.random() * 58,
+    speed: 0.45 + Math.random() * 0.55,
+    alive: true, respawn: 0
+  });
+}
+
+function spawnBurst(x, y, z, count, col, speed=52) {
+  for (let i = 0; i < count; i++) {
+    const th = Math.random() * Math.PI * 2;
+    const ph = (Math.random() - 0.5) * Math.PI;
+    const sp = (0.4 + Math.random() * 0.9) * speed;
+    particles.push({
+      x, y, z,
+      vx: Math.cos(th)*Math.cos(ph)*sp,
+      vy: Math.sin(ph)*sp,
+      vz: Math.sin(th)*Math.cos(ph)*sp,
+      life: 0.45 + Math.random() * 0.5,
+      maxLife: 0.95,
+      size: 1.5 + Math.random() * 2.5,
+      r: col[0], g: col[1], b: col[2]
+    });
+  }
+}
+
+const state = {
+  phase: "menu", // menu | play | pause | over
+  mode: "free",  // free | race | hunt
+  score: 0,
+  best: Number(localStorage.getItem("raptor_best_v1") || 0),
+  ringsCleared: 0,
+  dronesHit: 0,
+  combo: 1,
+  comboTimer: 0,
+  timer: 60,
+  hull: 3,
+  invuln: 0,
+  boost: 1.0,
+  boosting: false,
+  braking: false,
+  fireCooldown: 0,
+  shake: 0,
+  nearMissCooldown: 0,
+  time: 0,
+  pos: [0, 78, 120],
+  quat: [0, 0, 0, 1],
+  speed: 118,
+  rollRate: 0,
+  pitchRate: 0,
+  yawRate: 0,
+  camPos: [0, 86, 148],
+  camFwd: [0, 0, -1],
+  camUp: [0, 1, 0],
+  camRight: [1, 0, 0],
+  fov: 1.06,
+  fpsAccum: 0, fpsFrames: 0, fpsVal: 60
+};
+
+function resetFlight() {
+  state.pos = [0, 78, 110];
+  state.quat = [0, 0, 0, 1];
+  state.speed = 122;
+  state.rollRate = 0; state.pitchRate = 0; state.yawRate = 0;
+  state.score = 0; state.ringsCleared = 0; state.dronesHit = 0;
+  state.combo = 1; state.comboTimer = 0;
+  state.timer = state.mode === "race" ? 55 : (state.mode === "hunt" ? 75 : 0);
+  state.hull = 3; state.invuln = 0; state.boost = 1.0;
+  state.shake = 0; state.nearMissCooldown = 0;
+  state.camPos = [0, 86, 142];
+  resetEntities();
+  updateHullUI();
+}
+
+/* ============================================================================
+   9. INPUT (Keyboard + Optional Mobile Touch Joystick)
+   ========================================================================== */
+const keys = {};
+const touchState = { pitch: 0, roll: 0, boost: false, brake: false, fire: false };
+let isTouch = ("ontouchstart" in window) || navigator.maxTouchPoints > 0;
+
+window.addEventListener("keydown", (e) => {
+  const c = e.code;
+  if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].includes(c)) e.preventDefault();
+  if (!keys[c]) {
+    if (c === "KeyV" && state.phase === "play") cycleCam();
+    if (c === "KeyM") toggleMute();
+    if ((c === "Escape" || c === "KeyP") && (state.phase === "play" || state.phase === "pause")) togglePause();
+    if (c === "Enter" && state.phase === "menu") startGame();
+  }
+  keys[c] = true;
+  audio.init(); audio.resume();
+});
+window.addEventListener("keyup", (e) => { keys[e.code] = false; });
+
+// Touch joystick
+const stickZone = document.getElementById("stickZone");
+const stickKnob = document.getElementById("stickKnob");
+let stickId = null;
+function handleStick(e) {
+  for (const t of e.changedTouches) {
+    if (stickId === null && e.type === "touchstart") stickId = t.identifier;
+    if (t.identifier !== stickId) continue;
+    const rect = stickZone.getBoundingClientRect();
+    const cx = rect.left + rect.width * 0.5, cy = rect.top + rect.height * 0.5;
+    const maxR = rect.width * 0.42;
+    let dx = t.clientX - cx, dy = t.clientY - cy;
+    const d = Math.hypot(dx, dy);
+    if (d > maxR) { dx = dx/d*maxR; dy = dy/d*maxR; }
+    stickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+    touchState.roll = dx / maxR;
+    touchState.pitch = -dy / maxR;
+  }
+}
+stickZone.addEventListener("touchstart", (e) => { e.preventDefault(); audio.init(); audio.resume(); handleStick(e); }, {passive:false});
+stickZone.addEventListener("touchmove", (e) => { e.preventDefault(); handleStick(e); }, {passive:false});
+function endStick(e) {
+  for (const t of e.changedTouches) {
+    if (t.identifier === stickId) {
+      stickId = null; touchState.roll = 0; touchState.pitch = 0;
+      stickKnob.style.transform = "translate(0px, 0px)";
+    }
+  }
+}
+stickZone.addEventListener("touchend", endStick);
+stickZone.addEventListener("touchcancel", endStick);
+
+function bindHoldBtn(id, field) {
+  const el = document.getElementById(id);
+  const on = (e) => { e.preventDefault(); audio.init(); audio.resume(); touchState[field] = true; el.classList.add("pressed"); };
+  const off = (e) => { e.preventDefault(); touchState[field] = false; el.classList.remove("pressed"); };
+  el.addEventListener("touchstart", on, {passive:false});
+  el.addEventListener("touchend", off, {passive:false});
+  el.addEventListener("touchcancel", off, {passive:false});
+}
+bindHoldBtn("tFire", "fire");
+bindHoldBtn("tBoost", "boost");
+bindHoldBtn("tBrake", "brake");
+document.getElementById("tCam").addEventListener("touchstart", (e) => { e.preventDefault(); cycleCam(); }, {passive:false});
+
+/* ============================================================================
+   10. UI WIRING & POPUPS
+   ========================================================================== */
+const $ = (id) => document.getElementById(id);
+const popupHost = $("popupHost");
+function showPopup(text, color="#ffbf5c") {
+  const d = document.createElement("div");
+  d.className = "popup";
+  d.style.color = color;
+  d.textContent = text;
+  popupHost.appendChild(d);
+  setTimeout(() => d.remove(), 1100);
+}
+function addScore(pts, label, color) {
+  const gained = Math.round(pts * state.combo);
+  state.score += gained;
+  if (state.score > state.best) {
+    state.best = state.score;
+    localStorage.setItem("raptor_best_v1", String(state.best));
+  }
+  if (label) showPopup(`${label} +${gained}`, color);
+}
+function bumpCombo() {
+  state.combo = Math.min(8, state.combo + 1);
+  state.comboTimer = 6.5;
+}
+function updateHullUI() {
+  $("hullTxt").textContent = `${state.hull}/3`;
+  for (let i = 1; i <= 3; i++) {
+    const el = $("hull" + i);
+    el.className = "hull-seg";
+    if (i > state.hull) el.classList.add("off");
+    else if (state.hull === 1) el.classList.add("crit");
+    else if (state.hull === 2) el.classList.add("low");
+  }
+}
+function syncOptionLabels() {
+  const th = THEMES[themeIdx];
+  const ql = QUALITIES[qualIdx];
+  $("timeLabel").textContent = th.label;
+  $("startTimeLabel").textContent = th.fullLabel;
+  $("pauseTimeLabel").textContent = th.fullLabel;
+  $("qualLabel").textContent = ql.label;
+  $("startQualLabel").textContent = ql.fullLabel;
+  $("pauseQualLabel").textContent = ql.fullLabel;
+  const invTxt = invertY ? "Ters (Sim)" : "Normal";
+  $("startInvertLabel").textContent = invTxt;
+  $("pauseInvertLabel").textContent = invTxt;
+  $("camLabel").textContent = CAM_NAMES[camMode];
+  $("btnMute").textContent = audio.muted ? "SESSİZ" : "SES";
+  $("modeBadge").textContent = state.mode === "free" ? "SERBEST" : (state.mode === "race" ? "YARIŞ" : "HEDEF AVI");
+  resize();
+}
+
+function cycleTheme() { themeIdx = (themeIdx + 1) % THEMES.length; syncOptionLabels(); }
+function cycleQual() { qualIdx = (qualIdx + 1) % QUALITIES.length; syncOptionLabels(); }
+function cycleCam() { camMode = (camMode + 1) % 3; syncOptionLabels(); }
+function toggleInvert() { invertY = !invertY; syncOptionLabels(); }
+function toggleMute() { audio.muted = !audio.muted; syncOptionLabels(); }
+
+function startGame() {
+  audio.init(); audio.resume();
+  resetFlight();
+  state.phase = "play";
+  $("startScreen").classList.add("hidden");
+  $("pauseScreen").classList.add("hidden");
+  $("overScreen").classList.add("hidden");
+  $("hudLayer").classList.remove("hidden");
+  if (isTouch) $("touchLayer").classList.add("show");
+  syncOptionLabels();
+  showPopup("RAPTOR HAZIR", "#5ce6ff");
+}
+function togglePause() {
+  if (state.phase === "play") {
+    state.phase = "pause";
+    $("pauseScreen").classList.remove("hidden");
+    audio.updateJet(0, false, false);
+  } else if (state.phase === "pause") {
+    state.phase = "play";
+    $("pauseScreen").classList.add("hidden");
+  }
+}
+function endGame(reason="crash") {
+  state.phase = "over";
+  $("hudLayer").classList.add("hidden");
+  $("touchLayer").classList.remove("show");
+  $("overScreen").classList.remove("hidden");
+  if (reason === "time") {
+    $("overEyebrow").style.color = "#ffbf5c";
+    $("overEyebrow").textContent = "Süre Doldu";
+    $("overTitle").textContent = "GÖREV TAMAMLANDI";
+  } else {
+    $("overEyebrow").style.color = "#ff564e";
+    $("overEyebrow").textContent = "Uçuş Sona Erdi";
+    $("overTitle").textContent = "GÖVDE HASARI";
+  }
+  $("overScore").textContent = state.score.toLocaleString("tr-TR");
+  $("overBest").textContent = state.best.toLocaleString("tr-TR");
+  $("overCounts").textContent = `${state.ringsCleared}/${state.dronesHit}`;
+  audio.updateJet(0, false, false);
+}
+function goMenu() {
+  state.phase = "menu";
+  $("hudLayer").classList.add("hidden");
+  $("pauseScreen").classList.add("hidden");
+  $("overScreen").classList.add("hidden");
+  $("touchLayer").classList.remove("show");
+  $("startScreen").classList.remove("hidden");
+  audio.updateJet(0, false, false);
+}
+
+// Button bindings
+document.querySelectorAll(".mode-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".mode-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    state.mode = btn.dataset.mode;
+    syncOptionLabels();
+  });
+});
+$("btnStart").onclick = startGame;
+$("btnRetry").onclick = startGame;
+$("btnResume").onclick = togglePause;
+$("btnRestartPause").onclick = startGame;
+$("btnMenuPause").onclick = goMenu;
+$("btnOverMenu").onclick = goMenu;
+$("btnPause").onclick = togglePause;
+$("btnCam").onclick = cycleCam;
+$("btnTime").onclick = cycleTheme;
+$("startTimeBtn").onclick = cycleTheme;
+$("pauseTimeBtn").onclick = cycleTheme;
+$("btnQual").onclick = cycleQual;
+$("startQualBtn").onclick = cycleQual;
+$("pauseQualBtn").onclick = cycleQual;
+$("startInvertBtn").onclick = toggleInvert;
+$("pauseInvertBtn").onclick = toggleInvert;
+$("btnMute").onclick = toggleMute;
+
+/* ============================================================================
+   11. RESIZE & ADAPTIVE RESOLUTION
+   ========================================================================== */
+function resize() {
+  const ql = QUALITIES[qualIdx];
+  const dpr = Math.min(window.devicePixelRatio || 1, ql.dprMax);
+  const w = Math.max(1, Math.floor(window.innerWidth * dpr));
+  const h = Math.max(1, Math.floor(window.innerHeight * dpr));
+  glCanvas.width = w; glCanvas.height = h;
+  gl.viewport(0, 0, w, h);
+
+  const hDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  hudCanvas.width = Math.max(1, Math.floor(window.innerWidth * hDpr));
+  hudCanvas.height = Math.max(1, Math.floor(window.innerHeight * hDpr));
+  hudCtx.setTransform(hDpr, 0, 0, hDpr, 0, 0);
+}
+window.addEventListener("resize", resize);
+resetEntities();
+syncOptionLabels();
+
+/* ============================================================================
+   12. COLLISION & FLIGHT PHYSICS UPDATE
+   ========================================================================== */
+const tmpQ = [0,0,0,1], tmpQ2 = [0,0,0,1];
+const tmpRight = [1,0,0], tmpUp = [0,1,0], tmpFwd = [0,0,-1];
+
+function hitPlane(damage, bounceX, bounceY, bounceZ) {
+  if (state.invuln > 0) return;
+  state.hull = Math.max(0, state.hull - damage);
+  state.invuln = 1.6;
+  state.shake = 1.25;
+  state.combo = 1;
+  state.comboTimer = 0;
+  updateHullUI();
+  audio.hit();
+  const flash = $("damageFlash");
+  flash.style.opacity = "1";
+  setTimeout(() => flash.style.opacity = "0", 220);
+
+  spawnBurst(state.pos[0], state.pos[1], state.pos[2], 24, [1.0, 0.72, 0.28], 46);
+  state.pos[0] += bounceX * 14;
+  state.pos[1] = Math.max(16, state.pos[1] + bounceY * 10);
+  state.pos[2] += bounceZ * 14;
+
+  if (state.hull <= 0) {
+    endGame("crash");
+  } else {
+    showPopup("GÖVDE SÜRTÜNMESİ!", "#ff564e");
+  }
+}
+
+function fireVulcan() {
+  qRotVec(state.quat, 0, 0, -1, tmpFwd);
+  qRotVec(state.quat, 1, 0, 0, tmpRight);
+  const gunSide = (Math.random() < 0.5 ? 1 : -1) * 1.4;
+  bullets.push({
+    x: state.pos[0] + tmpRight[0]*gunSide + tmpFwd[0]*7,
+    y: state.pos[1] + tmpRight[1]*gunSide + tmpFwd[1]*7,
+    z: state.pos[2] + tmpRight[2]*gunSide + tmpFwd[2]*7,
+    vx: tmpFwd[0] * 480,
+    vy: tmpFwd[1] * 480,
+    vz: tmpFwd[2] * 480,
+    life: 1.5
+  });
+  audio.shoot();
+}
+
+function update(dt) {
+  state.time += dt;
+
+  // Live cinematic autopilot on Menu screen!
+  if (state.phase === "menu") {
+    const t = state.time * 0.22;
+    const tx = Math.sin(t) * 260;
+    const tz = Math.cos(t * 0.85) * 420;
+    const ty = 92 + Math.sin(t * 1.9) * 28;
+    const dx = Math.cos(t) * 260;
+    const dz = -Math.sin(t * 0.85) * 420 * 0.85;
+    const yaw = Math.atan2(-dx, -dz);
+    const bank = clamp(Math.sin(t) * 0.42, -0.5, 0.5);
+    qAxisAngle(0, 1, 0, yaw, tmpQ);
+    qAxisAngle(0, 0, 1, bank, tmpQ2);
+    qMul(tmpQ, tmpQ2, state.quat);
+    qNorm(state.quat);
+    state.pos[0] = tx; state.pos[1] = ty; state.pos[2] = tz;
+    state.speed = 115;
+    state.boosting = false;
+    updateCamera(dt, true);
+    updateFXLists(dt, true);
+    return;
+  }
+
+  if (state.phase !== "play") return;
+
+  // Timers
+  if (state.invuln > 0) state.invuln -= dt;
+  if (state.nearMissCooldown > 0) state.nearMissCooldown -= dt;
+  if (state.fireCooldown > 0) state.fireCooldown -= dt;
+  if (state.comboTimer > 0) {
+    state.comboTimer -= dt;
+    if (state.comboTimer <= 0) state.combo = 1;
+  }
+  if (state.mode === "race" || state.mode === "hunt") {
+    state.timer -= dt;
+    if (state.timer <= 0) {
+      state.timer = 0;
+      endGame("time");
+      return;
+    }
+  }
+
+  // Player Controls
+  let pitchIn = touchState.pitch;
+  let rollIn = touchState.roll;
+  let yawIn = 0;
+  if (keys.KeyW || keys.ArrowUp) pitchIn += 1;
+  if (keys.KeyS || keys.ArrowDown) pitchIn -= 1;
+  if (keys.KeyD || keys.ArrowRight) rollIn += 1;
+  if (keys.KeyA || keys.ArrowLeft) rollIn -= 1;
+  if (keys.KeyQ) yawIn += 1;
+  if (keys.KeyE) yawIn -= 1;
+  if (invertY) pitchIn = -pitchIn;
+  pitchIn = clamp(pitchIn, -1, 1);
+  rollIn = clamp(rollIn, -1, 1);
+
+  const wantBoost = (keys.ShiftLeft || keys.ShiftRight || touchState.boost);
+  const wantBrake = (keys.KeyC || keys.ControlLeft || touchState.brake);
+  state.boosting = wantBoost && state.boost > 0.03;
+  state.braking = wantBrake && !state.boosting;
+
+  if (state.boosting) {
+    state.boost = Math.max(0, state.boost - dt * 0.28);
+  } else {
+    state.boost = Math.min(1, state.boost + dt * 0.12);
+  }
+
+  // Airspeed target
+  const targetSpd = state.boosting ? 228 : (state.braking ? 72 : 132);
+  state.speed = lerp(state.speed, targetSpd, clamp(dt * (state.boosting ? 3.2 : 2.2), 0, 1));
+
+  // Smooth rotational response
+  state.pitchRate = lerp(state.pitchRate, pitchIn * 1.48, clamp(dt * 8.5, 0, 1));
+  state.rollRate  = lerp(state.rollRate, -rollIn * 2.55, clamp(dt * 9.0, 0, 1));
+  state.yawRate   = lerp(state.yawRate, yawIn * 0.92, clamp(dt * 7.5, 0, 1));
+
+  // Apply local pitch & roll
+  qAxisAngle(1, 0, 0, state.pitchRate * dt, tmpQ);
+  qMul(state.quat, tmpQ, tmpQ2);
+  qAxisAngle(0, 0, 1, state.rollRate * dt, tmpQ);
+  qMul(tmpQ2, tmpQ, state.quat);
+  qAxisAngle(0, 1, 0, state.yawRate * dt, tmpQ);
+  qMul(state.quat, tmpQ, tmpQ2);
+  state.quat[0]=tmpQ2[0]; state.quat[1]=tmpQ2[1]; state.quat[2]=tmpQ2[2]; state.quat[3]=tmpQ2[3];
+
+  // Coordinated bank-to-turn yaw around world UP
+  qRotVec(state.quat, 1, 0, 0, tmpRight);
+  qRotVec(state.quat, 0, 1, 0, tmpUp);
+  const bankTurn = tmpRight[1] * 1.42 * dt; // right bank -> right.y < 0 -> negative world yaw (right turn!)
+  qAxisAngle(0, 1, 0, bankTurn, tmpQ);
+  qMul(tmpQ, state.quat, tmpQ2);
+  state.quat[0]=tmpQ2[0]; state.quat[1]=tmpQ2[1]; state.quat[2]=tmpQ2[2]; state.quat[3]=tmpQ2[3];
+
+  // Gentle auto-level when player isn't rolling (keeps city flying super smooth!)
+  if (Math.abs(rollIn) < 0.05 && tmpUp[1] > 0.25) {
+    const levelFix = tmpRight[1] * 1.15 * dt;
+    qAxisAngle(0, 0, 1, levelFix, tmpQ);
+    qMul(state.quat, tmpQ, tmpQ2);
+    state.quat[0]=tmpQ2[0]; state.quat[1]=tmpQ2[1]; state.quat[2]=tmpQ2[2]; state.quat[3]=tmpQ2[3];
+  }
+  qNorm(state.quat);
+
+  // Move aircraft forward along -Z local
+  qRotVec(state.quat, 0, 0, -1, tmpFwd);
+  state.pos[0] += tmpFwd[0] * state.speed * dt;
+  state.pos[1] += tmpFwd[1] * state.speed * dt;
+  state.pos[2] += tmpFwd[2] * state.speed * dt;
+
+  // Ceiling & soft city perimeter auto-bank back inward
+  if (state.pos[1] > 420) {
+    state.pos[1] = 420;
+    if (tmpFwd[1] > 0) {
+      qAxisAngle(1, 0, 0, -1.2 * dt, tmpQ);
+      qMul(state.quat, tmpQ, tmpQ2);
+      state.quat.splice(0, 4, tmpQ2[0], tmpQ2[1], tmpQ2[2], tmpQ2[3]);
+      qNorm(state.quat);
+    }
+  }
+  const bound = WORLD_HALF - 40;
+  if (Math.abs(state.pos[0]) > bound || Math.abs(state.pos[2]) > bound) {
+    // Smooth gentle turn toward city center (0, 120, 0)
+    const toCx = -state.pos[0], toCz = -state.pos[2];
+    const desiredYaw = Math.atan2(-toCx, -toCz);
+    const curYaw = Math.atan2(-tmpFwd[0], -tmpFwd[2]);
+    let diff = desiredYaw - curYaw;
+    while (diff > Math.PI) diff -= Math.PI*2;
+    while (diff < -Math.PI) diff += Math.PI*2;
+    qAxisAngle(0, 1, 0, clamp(diff, -1, 1) * 2.2 * dt, tmpQ);
+    qMul(tmpQ, state.quat, tmpQ2);
+    state.quat.splice(0, 4, tmpQ2[0], tmpQ2[1], tmpQ2[2], tmpQ2[3]);
+    qNorm(state.quat);
+    state.pos[0] = clamp(state.pos[0], -WORLD_HALF, WORLD_HALF);
+    state.pos[2] = clamp(state.pos[2], -WORLD_HALF, WORLD_HALF);
+  }
+
+  // Ground / water collision
+  if (state.pos[1] < 8.5) {
+    hitPlane(1, 0, 1.4, 0);
+    state.pos[1] = 18;
+    // Gently pull nose level/up
+    qAxisAngle(1, 0, 0, 0.35, tmpQ);
+    qMul(state.quat, tmpQ, tmpQ2);
+    state.quat.splice(0, 4, tmpQ2[0], tmpQ2[1], tmpQ2[2], tmpQ2[3]);
+    qNorm(state.quat);
+  }
+
+  // Building spatial-hash collision & Near-Miss detection
+  const px = state.pos[0], py = state.pos[1], pz = state.pos[2];
+  const ix = Math.floor(px / CELL), iz = Math.floor(pz / CELL);
+  for (let ox = -1; ox <= 1; ox++) {
+    for (let oz = -1; oz <= 1; oz++) {
+      const list = spatialHash.get((ix+ox) + "," + (iz+oz));
+      if (!list) continue;
+      for (let i = 0; i < list.length; i++) {
+        const b = list[i];
+        if (py > b.h + 5.0) continue;
+        const cx = clamp(px, b.minX, b.maxX);
+        const cz = clamp(pz, b.minZ, b.maxZ);
+        const dx = px - cx, dz = pz - cz;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 5.6 && py < b.h + 1.5) {
+          const inv = 1 / (dist || 1);
+          const bx = dist > 0.1 ? dx*inv : (px > b.cx ? 1 : -1);
+          const bz = dist > 0.1 ? dz*inv : (pz > b.cz ? 1 : -1);
+          hitPlane(1, bx, 0.5, bz);
+        } else if (dist < 17.0 && py < b.h - 4 && state.speed > 105 && state.nearMissCooldown <= 0) {
+          state.nearMissCooldown = 1.6;
+          state.boost = Math.min(1, state.boost + 0.14);
+          addScore(100, "YAKIN GEÇİŞ!", "#5ce6ff");
+        }
+      }
+    }
+  }
+
+  // Bridge Fly-Under bonus!
+  for (const br of bridges) {
+    if (br.clearedCooldown > 0) br.clearedCooldown -= dt;
+    if (br.clearedCooldown <= 0 && Math.abs(pz - br.z) < 13 && Math.abs(px - br.x) < br.halfW) {
+      if (py < br.deckY - 4.5 && py > 5) {
+        br.clearedCooldown = 4.0;
+        bumpCombo();
+        state.boost = Math.min(1, state.boost + 0.35);
+        if (state.mode === "race") state.timer += 4;
+        addScore(500, "KÖPRÜ ALTI!", "#ffbf5c");
+        audio.ring(state.combo + 2);
+      } else if (Math.abs(py - br.deckY) < 4.2) {
+        hitPlane(1, 0, 1.0, pz > br.z ? 0.5 : -0.5);
+      }
+    }
+  }
+
+  // Vulcan Cannon fire
+  if ((keys.Space || touchState.fire) && state.fireCooldown <= 0) {
+    state.fireCooldown = 0.085;
+    fireVulcan();
+  }
+
+  // Tactical Rings check
+  for (let i = 0; i < rings.length; i++) {
+    const r = rings[i];
+    r.spin += dt * 0.9;
+    if (r.cooldown > 0) { r.cooldown -= dt; continue; }
+    const d = Math.hypot(px - r.x, py - r.y, pz - r.z);
+    if (d < RING_R + 3.0) {
+      r.cooldown = 3.5;
+      state.ringsCleared++;
+      bumpCombo();
+      state.boost = Math.min(1, state.boost + 0.32);
+      const isTarget = i === nextRingIdx;
+      if (isTarget) {
+        nextRingIdx = (nextRingIdx + 1) % rings.length;
+        if (state.mode === "race") state.timer += 6.5;
+        addScore(350, "HEDEF HALKA!", "#5ce6ff");
+      } else {
+        if (state.mode === "race") state.timer += 3.0;
+        addScore(200, "HALKA!", "#6cf09b");
+      }
+      audio.ring(state.combo);
+      spawnBurst(r.x, r.y, r.z, 18, [0.36, 0.9, 1.0], 58);
+    }
+  }
+
+  // Drones patrol + Bullet collision
+  for (const dr of drones) {
+    if (!dr.alive) {
+      dr.respawn -= dt;
+      if (dr.respawn <= 0) dr.alive = true;
+      continue;
+    }
+    dr.phase += dt * dr.speed;
+    dr.x = dr.baseX + Math.cos(dr.phase) * dr.orbitR;
+    dr.z = dr.baseZ + Math.sin(dr.phase * 1.15) * dr.orbitR;
+    dr.y = dr.baseY + Math.sin(dr.phase * 2.0) * 14;
+  }
+
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i];
+    b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+    b.life -= dt;
+    if (b.life <= 0) { bullets.splice(i, 1); continue; }
+    for (const dr of drones) {
+      if (!dr.alive) continue;
+      if (Math.hypot(b.x - dr.x, b.y - dr.y, b.z - dr.z) < 12.5) {
+        dr.alive = false; dr.respawn = 12;
+        state.dronesHit++;
+        bumpCombo();
+        state.boost = Math.min(1, state.boost + 0.2);
+        if (state.mode === "hunt") state.timer += 4.5;
+        addScore(250, "DRON İMHA!", "#ffbf5c");
+        audio.boom();
+        spawnBurst(dr.x, dr.y, dr.z, 26, [1.0, 0.56, 0.18], 66);
+        bullets.splice(i, 1);
+        break;
+      }
+    }
+  }
+
+  updateCamera(dt, false);
+  updateFXLists(dt, false);
+
+  // Audio turbine pitch
+  audio.updateJet(clamp((state.speed - 70) / 160, 0, 1), state.boosting, true);
+
+  // Boost vignette & shake decay
+  $("boostVignette").style.opacity = state.boosting ? "1" : "0";
+  state.shake = Math.max(0, state.shake - dt * 3.0);
+}
+
+function updateCamera(dt, cinematic) {
+  qRotVec(state.quat, 0, 0, -1, tmpFwd);
+  qRotVec(state.quat, 0, 1, 0, tmpUp);
+  qRotVec(state.quat, 1, 0, 0, tmpRight);
+
+  if (!cinematic && camMode === 2) {
+    // Cockpit HUD view
+    state.camPos[0] = state.pos[0] + tmpUp[0]*1.3 + tmpFwd[0]*2.4;
+    state.camPos[1] = state.pos[1] + tmpUp[1]*1.3 + tmpFwd[1]*2.4;
+    state.camPos[2] = state.pos[2] + tmpUp[2]*1.3 + tmpFwd[2]*2.4;
+    state.camFwd[0] = tmpFwd[0]; state.camFwd[1] = tmpFwd[1]; state.camFwd[2] = tmpFwd[2];
+    state.camUp[0] = tmpUp[0]; state.camUp[1] = tmpUp[1]; state.camUp[2] = tmpUp[2];
+  } else {
+    const dist = cinematic ? 26 : (camMode === 1 ? 15.5 : 24.5);
+    const lift = cinematic ? 7.2 : (camMode === 1 ? 4.8 : 7.8);
+    const tx = state.pos[0] - tmpFwd[0] * dist + tmpUp[0] * lift;
+    const ty = state.pos[1] - tmpFwd[1] * dist + tmpUp[1] * lift;
+    const tz = state.pos[2] - tmpFwd[2] * dist + tmpUp[2] * lift;
+    const sm = clamp(dt * 9.5, 0, 1);
+    state.camPos[0] = lerp(state.camPos[0], tx, sm);
+    state.camPos[1] = lerp(state.camPos[1], ty, sm);
+    state.camPos[2] = lerp(state.camPos[2], tz, sm);
+
+    // Subtle boost micro-shake + impact shake
+    const sk = (state.boosting ? 0.14 : 0) + state.shake * 0.9;
+    if (sk > 0.01) {
+      state.camPos[0] += (Math.random()-0.5)*sk;
+      state.camPos[1] += (Math.random()-0.5)*sk;
+    }
+
+    const lx = state.pos[0] + tmpFwd[0] * 18 + tmpUp[0] * 2.2;
+    const ly = state.pos[1] + tmpFwd[1] * 18 + tmpUp[1] * 2.2;
+    const lz = state.pos[2] + tmpFwd[2] * 18 + tmpUp[2] * 2.2;
+    const dir = v3Norm([lx - state.camPos[0], ly - state.camPos[1], lz - state.camPos[2]]);
+    state.camFwd = dir;
+    state.camUp[0] = lerp(state.camUp[0], tmpUp[0], clamp(dt * 5.0, 0, 1));
+    state.camUp[1] = lerp(state.camUp[1], tmpUp[1], clamp(dt * 5.0, 0, 1));
+    state.camUp[2] = lerp(state.camUp[2], tmpUp[2], clamp(dt * 5.0, 0, 1));
+    const uNorm = v3Norm(state.camUp);
+    state.camUp = uNorm;
+  }
+  state.camRight = v3Norm(v3Cross(state.camFwd, state.camUp));
+  state.camUp = v3Norm(v3Cross(state.camRight, state.camFwd));
+
+  const targetFov = state.boosting ? 1.24 : (camMode === 2 ? 1.12 : 1.04);
+  state.fov = lerp(state.fov, targetFov, clamp(dt * 4.5, 0, 1));
+}
+
+function updateFXLists(dt, cinematic) {
+  // Wingtip contrail ribbons
+  qRotVec(state.quat, 1, 0, 0, tmpRight);
+  qRotVec(state.quat, 0, 0, -1, tmpFwd);
+  if (!cinematic || Math.random() < 0.85) {
+    trailL.push([state.pos[0] - tmpRight[0]*6.75 - tmpFwd[0]*3.4, state.pos[1] - tmpRight[1]*6.75 - tmpFwd[1]*3.4, state.pos[2] - tmpRight[2]*6.75 - tmpFwd[2]*3.4]);
+    trailR.push([state.pos[0] + tmpRight[0]*6.75 - tmpFwd[0]*3.4, state.pos[1] + tmpRight[1]*6.75 - tmpFwd[1]*3.4, state.pos[2] + tmpRight[2]*6.75 - tmpFwd[2]*3.4]);
+    const maxLen = qualIdx === 0 ? 16 : 26;
+    if (trailL.length > maxLen) trailL.shift();
+    if (trailR.length > maxLen) trailR.shift();
+  }
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+    p.life -= dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+}
+
+/* ============================================================================
+   13. RENDER PIPELINE (~12 draw calls total for butter-smooth 60 FPS!)
+   ========================================================================== */
+const projMat = new Float32Array(16);
+const viewMat = new Float32Array(16);
+const vpMat   = new Float32Array(16);
+const modelMat = new Float32Array(16);
+const identityMat = new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
+
+function bindMeshAttribs(prog, stride) {
+  gl.enableVertexAttribArray(0);
+  gl.enableVertexAttribArray(1);
+  gl.enableVertexAttribArray(2);
+  gl.enableVertexAttribArray(3);
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride, 0);
+  gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride, 12);
+  gl.vertexAttribPointer(2, 3, gl.FLOAT, false, stride, 24);
+  gl.vertexAttribPointer(3, 1, gl.FLOAT, false, stride, 36);
+}
+
+function render() {
+  const th = THEMES[themeIdx];
+  const ql = QUALITIES[qualIdx];
+  const aspect = glCanvas.width / Math.max(1, glCanvas.height);
+
+  m4Perspective(projMat, state.fov, aspect, 0.8, ql.far);
+  m4LookAt(
+    viewMat,
+    state.camPos[0], state.camPos[1], state.camPos[2],
+    state.camPos[0]+state.camFwd[0], state.camPos[1]+state.camFwd[1], state.camPos[2]+state.camFwd[2],
+    state.camUp[0], state.camUp[1], state.camUp[2]
+  );
+  m4Mul(vpMat, projMat, viewMat);
+
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.CULL_FACE);
+  gl.cullFace(gl.BACK);
+
+  // 1. Sky Dome
+  gl.disable(gl.DEPTH_TEST);
+  gl.disable(gl.CULL_FACE);
+  gl.useProgram(skyProg.p);
+  gl.bindBuffer(gl.ARRAY_BUFFER, skyVBO);
+  gl.enableVertexAttribArray(0);
+  gl.disableVertexAttribArray(1);
+  gl.disableVertexAttribArray(2);
+  gl.disableVertexAttribArray(3);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+  gl.uniform3fv(skyProg.u.uCamRight, state.camRight);
+  gl.uniform3fv(skyProg.u.uCamUp, state.camUp);
+  gl.uniform3fv(skyProg.u.uCamFwd, state.camFwd);
+  gl.uniform1f(skyProg.u.uTanHalfFov, Math.tan(state.fov * 0.5));
+  gl.uniform1f(skyProg.u.uAspect, aspect);
+  gl.uniform3fv(skyProg.u.uSunDir, th.sunDir);
+  gl.uniform3fv(skyProg.u.uSkyTop, th.skyTop);
+  gl.uniform3fv(skyProg.u.uSkyMid, th.skyMid);
+  gl.uniform3fv(skyProg.u.uSkyHorizon, th.skyHorizon);
+  gl.uniform3fv(skyProg.u.uSunColor, th.sunColor);
+  gl.uniform1f(skyProg.u.uTime, state.time);
+  gl.uniform1f(skyProg.u.uNightFactor, th.nightFactor);
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+  gl.enable(gl.DEPTH_TEST);
+
+  // 2. Ground, Roads, Parks & Animated River
+  gl.useProgram(groundProg.p);
+  gl.bindBuffer(gl.ARRAY_BUFFER, groundVBO);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+  gl.uniformMatrix4fv(groundProg.u.uVP, false, vpMat);
+  gl.uniform3fv(groundProg.u.uCamPos, state.camPos);
+  gl.uniform3fv(groundProg.u.uSunDir, th.sunDir);
+  gl.uniform3fv(groundProg.u.uSunColor, th.sunColor);
+  gl.uniform3fv(groundProg.u.uAmbient, th.ambient);
+  gl.uniform3fv(groundProg.u.uFogColor, th.fogColor);
+  gl.uniform1f(groundProg.u.uFogStart, ql.fogStart);
+  gl.uniform1f(groundProg.u.uFogEnd, ql.fogEnd);
+  gl.uniform1f(groundProg.u.uTime, state.time);
+  gl.uniform1f(groundProg.u.uNightFactor, th.nightFactor);
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+  // 3. Entire City (1 single draw call!)
+  gl.enable(gl.CULL_FACE);
+  gl.useProgram(cityProg.p);
+  gl.bindBuffer(gl.ARRAY_BUFFER, cityVBO);
+  gl.enableVertexAttribArray(0);
+  gl.enableVertexAttribArray(1);
+  gl.enableVertexAttribArray(2);
+  gl.enableVertexAttribArray(3);
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 48, 0);
+  gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 48, 12);
+  gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 48, 24);
+  gl.vertexAttribPointer(3, 3, gl.FLOAT, false, 48, 36);
+  gl.uniformMatrix4fv(cityProg.u.uVP, false, vpMat);
+  gl.uniform3fv(cityProg.u.uCamPos, state.camPos);
+  gl.uniform3fv(cityProg.u.uSunDir, th.sunDir);
+  gl.uniform3fv(cityProg.u.uSunColor, th.sunColor);
+  gl.uniform3fv(cityProg.u.uAmbient, th.ambient);
+  gl.uniform3fv(cityProg.u.uFogColor, th.fogColor);
+  gl.uniform1f(cityProg.u.uFogStart, ql.fogStart);
+  gl.uniform1f(cityProg.u.uFogEnd, ql.fogEnd);
+  gl.uniform1f(cityProg.u.uTime, state.time);
+  gl.uniform1f(cityProg.u.uNightFactor, th.nightFactor);
+  gl.drawArrays(gl.TRIANGLES, 0, cityVertCount);
+
+  // 4. GPU-Animated Traffic Cars (1 single draw call!)
+  gl.disable(gl.CULL_FACE);
+  gl.useProgram(trafficProg.p);
+  gl.bindBuffer(gl.ARRAY_BUFFER, trafficVBO);
+  gl.enableVertexAttribArray(0);
+  gl.enableVertexAttribArray(1);
+  gl.enableVertexAttribArray(2);
+  gl.disableVertexAttribArray(3);
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 36, 0);
+  gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 36, 12);
+  gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 36, 24);
+  gl.uniformMatrix4fv(trafficProg.u.uVP, false, vpMat);
+  gl.uniform1f(trafficProg.u.uTime, state.time);
+  gl.uniform3fv(trafficProg.u.uFogColor, th.fogColor);
+  gl.uniform1f(trafficProg.u.uNightFactor, th.nightFactor);
+  gl.drawArrays(gl.TRIANGLES, 0, trafficVertCount);
+
+  // 5. F-22 Raptor, Tactical Rings, Drones
+  gl.useProgram(meshProg.p);
+  gl.uniformMatrix4fv(meshProg.u.uVP, false, vpMat);
+  gl.uniform3fv(meshProg.u.uCamPos, state.camPos);
+  gl.uniform3fv(meshProg.u.uSunDir, th.sunDir);
+  gl.uniform3fv(meshProg.u.uSunColor, th.sunColor);
+  gl.uniform3fv(meshProg.u.uAmbient, th.ambient);
+  gl.uniform3fv(meshProg.u.uFogColor, th.fogColor);
+  gl.uniform1f(meshProg.u.uFogStart, ql.fogStart);
+  gl.uniform1f(meshProg.u.uFogEnd, ql.fogEnd);
+  gl.uniform1f(meshProg.u.uAlpha, 1.0);
+
+  // Draw F-22 Raptor (skip in cockpit mode)
+  if (camMode !== 2 || state.phase === "menu") {
+    gl.bindBuffer(gl.ARRAY_BUFFER, raptorVBO);
+    bindMeshAttribs(meshProg.p, 40);
+    m4FromPosQuatScale(modelMat, state.pos[0], state.pos[1], state.pos[2], state.quat, 1, 1, 1);
+    gl.uniformMatrix4fv(meshProg.u.uModel, false, modelMat);
+    const blink = state.invuln > 0 && Math.floor(state.time * 16) % 2 === 0;
+    gl.uniform3f(meshProg.u.uTint, blink ? 1.5 : 1.0, blink ? 0.65 : 1.0, blink ? 0.65 : 1.0);
+    gl.uniform1f(meshProg.u.uEmissive, 0.08);
+    gl.drawArrays(gl.TRIANGLES, 0, raptorVertCount);
+  }
+
+  // Draw Tactical Rings
+  gl.bindBuffer(gl.ARRAY_BUFFER, ringVBO);
+  bindMeshAttribs(meshProg.p, 40);
+  gl.uniform1f(meshProg.u.uEmissive, 0.92);
+  for (let i = 0; i < rings.length; i++) {
+    const r = rings[i];
+    qAxisAngle(0, 1, 0, r.yaw, tmpQ);
+    qAxisAngle(0, 0, 1, r.spin, tmpQ2);
+    qMul(tmpQ, tmpQ2, tmpQ);
+    const isNext = i === nextRingIdx;
+    const sc = isNext ? (1.0 + Math.sin(state.time * 5.0) * 0.06) : 0.95;
+    m4FromPosQuatScale(modelMat, r.x, r.y, r.z, tmpQ, sc, sc, sc);
+    gl.uniformMatrix4fv(meshProg.u.uModel, false, modelMat);
+    if (isNext) gl.uniform3f(meshProg.u.uTint, 0.25, 0.95, 1.0);
+    else if (r.cooldown > 0) gl.uniform3f(meshProg.u.uTint, 0.45, 0.95, 0.55);
+    else gl.uniform3f(meshProg.u.uTint, 1.0, 0.72, 0.26);
+    gl.drawArrays(gl.TRIANGLES, 0, ringVertCount);
+  }
+
+  // Draw Target Drones
+  gl.bindBuffer(gl.ARRAY_BUFFER, droneVBO);
+  bindMeshAttribs(meshProg.p, 40);
+  gl.uniform3f(meshProg.u.uTint, 1, 1, 1);
+  gl.uniform1f(meshProg.u.uEmissive, 0.55);
+  for (const dr of drones) {
+    if (!dr.alive) continue;
+    qAxisAngle(0, 1, 0, state.time * 1.8 + dr.phase, tmpQ);
+    m4FromPosQuatScale(modelMat, dr.x, dr.y, dr.z, tmpQ, 1, 1, 1);
+    gl.uniformMatrix4fv(meshProg.u.uModel, false, modelMat);
+    gl.drawArrays(gl.TRIANGLES, 0, droneVertCount);
+  }
+
+  // 6. Blended FX (Dual Afterburner Plumes, Wingtip Contrails, Tracers, Sparks)
+  fxVertCount = 0;
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+  gl.depthMask(false);
+
+  // Afterburner plumes in Raptor world space
+  if (camMode !== 2 || state.phase === "menu") {
+    const flen = state.boosting ? (11.5 + Math.random()*3.2) : (state.braking ? 1.8 : 4.2 + Math.random()*1.1);
+    const fCol = state.boosting ? [0.42, 0.74, 1.0] : [1.0, 0.62, 0.22];
+    const fCore = state.boosting ? [1.0, 0.95, 0.85] : [1.0, 0.85, 0.45];
+    const localPt = (lx, ly, lz) => {
+      const o = [0,0,0];
+      qRotVec(state.quat, lx, ly, lz, o);
+      return [state.pos[0]+o[0], state.pos[1]+o[1], state.pos[2]+o[2]];
+    };
+    for (const s of [-1, 1]) {
+      const bx = s * 0.76;
+      const tip = localPt(bx, 0.02, 6.2 + flen);
+      const a = localPt(bx - 0.38, 0.02, 6.0);
+      const b = localPt(bx + 0.38, 0.02, 6.0);
+      const c = localPt(bx, 0.30, 6.0);
+      const d = localPt(bx, -0.26, 6.0);
+      fxTri(a, b, tip, fCol[0], fCol[1], fCol[2], 0.82);
+      fxTri(c, d, tip, fCore[0], fCore[1], fCore[2], 0.92);
+    }
+  }
+
+  // Wingtip contrails
+  const drawTrail = (tr) => {
+    for (let i = 1; i < tr.length; i++) {
+      const a = (i / tr.length) * (state.boosting ? 0.44 : 0.26);
+      fxSeg(tr[i-1], tr[i], 0.22, 0.88, 0.94, 1.0, a);
+    }
+  };
+  drawTrail(trailL); drawTrail(trailR);
+
+  // Tracer bullets
+  for (const b of bullets) {
+    fxSeg([b.x, b.y, b.z], [b.x - b.vx*0.032, b.y - b.vy*0.032, b.z - b.vz*0.032], 0.55, 1.0, 0.92, 0.42, 0.95);
+  }
+
+  // Explosion particles
+  for (const p of particles) {
+    const a = clamp(p.life / p.maxLife, 0, 1);
+    const s = p.size * (0.6 + (1-a) * 1.1);
+    fxQuad([p.x-s,p.y-s,p.z],[p.x+s,p.y-s,p.z],[p.x+s,p.y+s,p.z],[p.x-s,p.y+s,p.z], p.r,p.g,p.b, a);
+    fxQuad([p.x,p.y-s,p.z-s],[p.x,p.y-s,p.z+s],[p.x,p.y+s,p.z+s],[p.x,p.y+s,p.z-s], p.r,p.g,p.b, a);
+  }
+
+  if (fxVertCount > 0) {
+    gl.useProgram(fxProg.p);
+    gl.bindBuffer(gl.ARRAY_BUFFER, fxVBO);
+    gl.bufferData(gl.ARRAY_BUFFER, fxData.subarray(0, fxVertCount * 7), gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.enableVertexAttribArray(1);
+    gl.disableVertexAttribArray(2);
+    gl.disableVertexAttribArray(3);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0);
+    gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12);
+    gl.uniformMatrix4fv(fxProg.u.uVP, false, vpMat);
+    gl.uniformMatrix4fv(fxProg.u.uModel, false, identityMat);
+    gl.drawArrays(gl.TRIANGLES, 0, fxVertCount);
+  }
+
+  gl.depthMask(true);
+  gl.disable(gl.BLEND);
+}
+
+/* ============================================================================
+   14. TACTICAL 2D HUD RETICLE + RADAR MINIMAP
+   ========================================================================== */
+function projectToScreen(wx, wy, wz, w, h) {
+  const x = vpMat[0]*wx + vpMat[4]*wy + vpMat[8]*wz + vpMat[12];
+  const y = vpMat[1]*wx + vpMat[5]*wy + vpMat[9]*wz + vpMat[13];
+  const cw = vpMat[3]*wx + vpMat[7]*wy + vpMat[11]*wz + vpMat[15];
+  if (cw <= 0.1) return null;
+  return [(x / cw * 0.5 + 0.5) * w, (-y / cw * 0.5 + 0.5) * h, cw];
+}
+
+function renderHUD() {
+  const w = window.innerWidth, h = window.innerHeight;
+  hudCtx.clearRect(0, 0, w, h);
+  if (state.phase !== "play") return;
+
+  const cx = w * 0.5, cy = h * 0.5;
+  qRotVec(state.quat, 0, 0, -1, tmpFwd);
+  qRotVec(state.quat, 1, 0, 0, tmpRight);
+  const bankAng = Math.asin(clamp(tmpRight[1], -1, 1));
+  const pitchDeg = Math.asin(clamp(tmpFwd[1], -1, 1)) * 180 / Math.PI;
+
+  // Center Gunsite Reticle
+  hudCtx.save();
+  hudCtx.translate(cx, cy);
+  hudCtx.strokeStyle = "rgba(92, 230, 255, 0.72)";
+  hudCtx.lineWidth = 1.4;
+  hudCtx.beginPath();
+  hudCtx.arc(0, 0, 12, 0, Math.PI * 2);
+  hudCtx.moveTo(-22, 0); hudCtx.lineTo(-14, 0);
+  hudCtx.moveTo(14, 0); hudCtx.lineTo(22, 0);
+  hudCtx.moveTo(0, -18); hudCtx.lineTo(0, -13);
+  hudCtx.stroke();
+
+  // Subtle Artificial Horizon / Bank Indicator
+  hudCtx.rotate(bankAng);
+  const pitchPx = clamp(pitchDeg * 2.2, -70, 70);
+  hudCtx.strokeStyle = "rgba(92, 230, 255, 0.42)";
+  hudCtx.beginPath();
+  hudCtx.moveTo(-74, pitchPx); hudCtx.lineTo(-30, pitchPx);
+  hudCtx.moveTo(30, pitchPx); hudCtx.lineTo(74, pitchPx);
+  hudCtx.moveTo(-74, pitchPx); hudCtx.lineTo(-74, pitchPx + 7);
+  hudCtx.moveTo(74, pitchPx); hudCtx.lineTo(74, pitchPx + 7);
+  hudCtx.stroke();
+  hudCtx.restore();
+
+  // Sleek stealth cockpit canopy frame
+  if (camMode === 2) {
+    hudCtx.save();
+    hudCtx.strokeStyle = "rgba(12, 18, 28, 0.78)";
+    hudCtx.lineWidth = 11;
+    hudCtx.beginPath();
+    hudCtx.moveTo(0, h * 0.92);
+    hudCtx.quadraticCurveTo(w * 0.16, h * 0.42, w * 0.34, 0);
+    hudCtx.moveTo(w, h * 0.92);
+    hudCtx.quadraticCurveTo(w * 0.84, h * 0.42, w * 0.66, 0);
+    hudCtx.stroke();
+    hudCtx.strokeStyle = "rgba(255, 224, 150, 0.14)";
+    hudCtx.lineWidth = 2;
+    hudCtx.beginPath();
+    hudCtx.moveTo(w * 0.345, 0);
+    hudCtx.quadraticCurveTo(w * 0.165, h * 0.42, 4, h * 0.92);
+    hudCtx.moveTo(w * 0.655, 0);
+    hudCtx.quadraticCurveTo(w * 0.835, h * 0.42, w - 4, h * 0.92);
+    hudCtx.stroke();
+    hudCtx.restore();
+  }
+
+  // Next Tactical Ring Screen Marker (offscreen arrow or diamond)
+  const nr = rings[nextRingIdx];
+  if (nr) {
+    const p = projectToScreen(nr.x, nr.y, nr.z, w, h);
+    const dist = Math.round(Math.hypot(nr.x - state.pos[0], nr.y - state.pos[1], nr.z - state.pos[2]));
+    hudCtx.font = "700 10px ui-monospace, monospace";
+    hudCtx.textAlign = "center";
+    if (p && p[0] > 28 && p[0] < w-28 && p[1] > 28 && p[1] < h-28) {
+      hudCtx.strokeStyle = "#5ce6ff";
+      hudCtx.lineWidth = 1.6;
+      hudCtx.beginPath();
+      hudCtx.moveTo(p[0], p[1]-10); hudCtx.lineTo(p[0]+10, p[1]);
+      hudCtx.lineTo(p[0], p[1]+10); hudCtx.lineTo(p[0]-10, p[1]);
+      hudCtx.closePath(); hudCtx.stroke();
+      hudCtx.fillStyle = "#5ce6ff";
+      hudCtx.fillText(`${dist}M`, p[0], p[1]+22);
+    } else {
+      // Edge indicator arrow pointing to next ring
+      const dx = nr.x - state.pos[0], dy = nr.y - state.pos[1], dz = nr.z - state.pos[2];
+      const rx = v3Dot([dx,dy,dz], state.camRight);
+      const ry = v3Dot([dx,dy,dz], state.camUp);
+      const ang = Math.atan2(-ry, rx);
+      const rad = Math.min(w, h) * 0.36;
+      const ax = cx + Math.cos(ang) * rad, ay = cy + Math.sin(ang) * rad;
+      hudCtx.save();
+      hudCtx.translate(ax, ay); hudCtx.rotate(ang);
+      hudCtx.fillStyle = "rgba(92,230,255,0.88)";
+      hudCtx.beginPath();
+      hudCtx.moveTo(9, 0); hudCtx.lineTo(-6, -6); hudCtx.lineTo(-3, 0); hudCtx.lineTo(-6, 6);
+      hudCtx.closePath(); hudCtx.fill();
+      hudCtx.restore();
+    }
+  }
+
+  // Update DOM HUD readouts (fast plain textContent)
+  const knots = Math.round(state.speed * 3.4);
+  const mach = (knots / 661).toFixed(2);
+  $("scoreVal").textContent = state.score.toLocaleString("tr-TR");
+  $("ringsVal").textContent = state.ringsCleared;
+  $("dronesVal").textContent = state.dronesHit;
+  $("comboVal").textContent = `x${state.combo}`;
+  $("speedVal").textContent = `${knots} KT`;
+  $("machVal").textContent = `MACH ${mach}`;
+  $("altVal").textContent = `${Math.max(0, Math.round(state.pos[1]))} M`;
+  $("boostBar").style.width = `${Math.round(state.boost * 100)}%`;
+  $("boostPct").textContent = `${Math.round(state.boost * 100)}%`;
+  $("timerLabel").textContent = (state.mode === "race" || state.mode === "hunt")
+    ? `· ${Math.ceil(state.timer)}SN` : "";
+  const hdg = ((Math.atan2(tmpFwd[0], -tmpFwd[2]) * 180 / Math.PI) + 360) % 360;
+  $("headingVal").textContent = `HDG ${String(Math.round(hdg)).padStart(3, "0")}`;
+  $("fpsVal").textContent = `${state.fpsVal} FPS`;
+
+  // Radar Minimap
+  const rw = radarCanvas.width, rcx = rw * 0.5, rcy = rw * 0.5, rMax = rw * 0.48;
+  const scale = 0.085;
+  radarCtx.clearRect(0, 0, rw, rw);
+  radarCtx.save();
+  radarCtx.beginPath(); radarCtx.arc(rcx, rcy, rMax, 0, Math.PI*2); radarCtx.clip();
+
+  // Range circles
+  radarCtx.strokeStyle = "rgba(92,230,255,0.18)";
+  radarCtx.lineWidth = 1;
+  radarCtx.beginPath(); radarCtx.arc(rcx, rcy, rMax*0.5, 0, Math.PI*2); radarCtx.stroke();
+  radarCtx.beginPath(); radarCtx.moveTo(rcx, 0); radarCtx.lineTo(rcx, rw); radarCtx.moveTo(0, rcy); radarCtx.lineTo(rw, rcy); radarCtx.stroke();
+
+  const yawRad = Math.atan2(tmpFwd[0], -tmpFwd[2]);
+  const cosY = Math.cos(yawRad), sinY = Math.sin(yawRad);
+  const toRadar = (wx, wz) => {
+    const dx = wx - state.pos[0], dz = wz - state.pos[2];
+    const rx = (dx * cosY + dz * sinY) * scale;
+    const ry = (-dx * sinY + dz * cosY) * scale;
+    return [rcx + rx, rcy + ry];
+  };
+
+  // Rings on radar
+  for (let i = 0; i < rings.length; i++) {
+    const [rx, ry] = toRadar(rings[i].x, rings[i].z);
+    radarCtx.fillStyle = i === nextRingIdx ? "#5ce6ff" : "rgba(255,191,92,0.75)";
+    radarCtx.beginPath(); radarCtx.arc(rx, ry, i === nextRingIdx ? 4.2 : 2.5, 0, Math.PI*2); radarCtx.fill();
+  }
+  // Drones on radar
+  radarCtx.fillStyle = "#ff564e";
+  for (const dr of drones) {
+    if (!dr.alive) continue;
+    const [rx, ry] = toRadar(dr.x, dr.z);
+    radarCtx.fillRect(rx - 2, ry - 2, 4, 4);
+  }
+  // Player chevron
+  radarCtx.fillStyle = "#fff";
+  radarCtx.beginPath();
+  radarCtx.moveTo(rcx, rcy - 6); radarCtx.lineTo(rcx + 5, rcy + 5); radarCtx.lineTo(rcx, rcy + 2); radarCtx.lineTo(rcx - 5, rcy + 5);
+  radarCtx.closePath(); radarCtx.fill();
+  radarCtx.restore();
+}
+
+/* ============================================================================
+   15. MAIN LOOP
+   ========================================================================== */
+let lastTs = performance.now();
+function loop(ts) {
+  const rawDt = (ts - lastTs) / 1000;
+  lastTs = ts;
+  const dt = Math.min(rawDt, 0.05);
+
+  state.fpsAccum += rawDt;
+  state.fpsFrames++;
+  if (state.fpsAccum >= 0.5) {
+    state.fpsVal = Math.round(state.fpsFrames / state.fpsAccum);
+    state.fpsAccum = 0; state.fpsFrames = 0;
+  }
+
+  update(dt);
+  render();
+  renderHUD();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
